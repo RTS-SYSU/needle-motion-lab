@@ -2,12 +2,13 @@
 <html lang="zh">
 <head>
   <meta charset="utf-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; worker-src 'self' blob:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; worker-src 'self' blob:; frame-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
   <meta name="referrer" content="no-referrer">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Needle Motion Lab</title>
   <link rel="icon" href="icon.svg">
   <link rel="stylesheet" href="style.css">
+  <script defer src="site/library.js"></script>
   <script defer src="site/lab.js"></script>
 </head>
 <body>
@@ -26,6 +27,10 @@
       <div class="row">
         <h1 data-t="files"></h1>
         <button id="clear" class="quiet"><i data-i="clear"></i><span data-t="clear"></span></button>
+      </div>
+      <div class="library-bar">
+        <button id="cases" aria-haspopup="dialog"><i data-i="folder"></i><span data-t="browseCases"></span><b id="caseCount"></b></button>
+        <button id="inspect" hidden aria-haspopup="dialog" data-t="modelTools"></button>
       </div>
       <button id="choose" class="drop">
         <i data-i="folder"></i><b data-t="choose"></b><small data-t="chooseHint"></small>
@@ -133,6 +138,14 @@
       </section>
     </section>
   </main>
+  <dialog id="catalog" aria-labelledby="catalogHeading">
+    <div class="row"><h2 id="catalogHeading" data-t="browseCases"></h2><button id="closeCatalog" data-title="close"><i data-i="close"></i></button></div>
+    <input id="findCase" type="search" autocomplete="off" spellcheck="false" data-title="search">
+    <div id="recordings"></div>
+  </dialog>
+  <dialog id="inspector" aria-labelledby="toolsHeading">
+    <div class="row"><h2 id="toolsHeading" data-t="modelTools"></h2><button id="closeTools" data-title="close"><i data-i="close"></i></button></div>
+  </dialog>
   <dialog id="guide">
     <div class="row"><h2 data-t="guide"></h2><button id="close" data-title="close"><i data-i="close"></i></button></div>
     <div id="guideText"></div><div id="downloads"></div>

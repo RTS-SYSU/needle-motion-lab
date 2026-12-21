@@ -1,4 +1,7 @@
 const copy = {
+  archived:['历史回放','Historical replay'], readOnly:['请选择新文件或清除历史回放','Select new data or clear the historical replay'],
+  browseCases:['案例','Cases'], modelTools:['模型工具','Model tools'],
+  selectedFile:['已选文件','Selected file'], libraryCases:['案例库','Library'], sampleCase:['示例','Example'],
   guideView:['套管','Trocar'],eye:['眼球','Eye'],pivot:['支点','Pivot'],tipView:['针尖','Tip'],sites:['目标','Sites'],finding:['事件','Event'],
   opacity:['透明度','Transparency'], toggleEye:['隐藏或还原眼球','Hide or restore the eye'],
   cubeHint:['拖动旋转，点击立方体的面定位，按回车打开视角','Drag to orbit, select a face to align, or press Enter for views'],

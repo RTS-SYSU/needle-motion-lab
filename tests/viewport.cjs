@@ -17,7 +17,7 @@ async function exercise(browser,gpu) {
   p.on('console',m=>{if (m.type()==='error') errors.push(m.text().slice(0,160))})
   await context.route(/^https?:\/\//,route=>{
     const req=route.request()
-    if(live && req.method()==='GET' && ['','icon.svg','style.css','site/lab.js'].some(a=>req.url()===url+a))
+    if(live && req.method()==='GET' && ['','icon.svg','style.css','site/library.js','site/lab.js'].some(a=>req.url()===url+a))
       return route.continue()
     network.push(req.resourceType())
     return route.abort()

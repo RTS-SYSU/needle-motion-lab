@@ -7,10 +7,10 @@ from subprocess import check_output, run
 from zipfile import ZipFile
 
 STATIC = {'index.html', 'icon.svg', 'style.css', 'README.md', 'site/lab.js',
-          'site/NOTICE.txt', 'site/templates.zip'}
+          'site/NOTICE.txt', 'site/library.js', 'site/templates.zip'}
 OFFLINE = 'site/needle-motion-lab.zip'
 FILES = STATIC | {OFFLINE, '.gitignore', '.nojekyll', 'package.json', 'package-lock.json',
-                  'package.py', 'release.py', 'build.cjs', 'src/app.js', 'src/chat.js', 'src/format.js',
+                  'package.py', 'release.py', 'build.cjs', 'src/package.json', 'src/app.js', 'src/chat.js', 'src/format.js',
                   'src/model.js', 'src/provider.js', 'tests/model.cjs',
                   'src/icons.js', 'src/session.js', 'src/strings.js', 'src/support.js',
                   'src/templates.js', 'src/view.js', 'src/worker.js', 'tests/browser.cjs',
@@ -48,6 +48,7 @@ def main():
           'Only ordinary files may be published.')
     run(['git', 'diff', '--cached', '--check'], check=True)
     run(['node', 'build.cjs'], check=True)
+    check(staged('site/library.js') == b'globalThis.motionLibrary = null;\n', 'The public library must be empty.')
     for name in sorted(FILES):
         inspect(name, staged(name))
     with ZipFile(BytesIO(staged(OFFLINE))) as bundle:

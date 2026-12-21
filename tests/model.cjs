@@ -30,7 +30,7 @@ async function main(){
       const req=route.request(),url=req.url()
       if(url.startsWith(viewer) && req.method()==='GET'){
         const file=url.slice(viewer.length)||'index.html'
-        if(['index.html','style.css','icon.svg','site/lab.js','src/model.js','src/provider.js'].includes(file)){
+        if(['index.html','style.css','icon.svg','site/library.js','site/lab.js','src/model.js','src/provider.js'].includes(file)){
           if(live)return route.continue()
           return route.fulfill({body:readFileSync(file),contentType:file.endsWith('.js')?'text/javascript':file.endsWith('.css')?'text/css':file.endsWith('.svg')?'image/svg+xml':'text/html'})
         }

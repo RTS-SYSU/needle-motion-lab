@@ -26,10 +26,11 @@ def main():
              'site/NOTICE.txt', 'site/templates.zip')
     entries = {}
     for name in names:
-        source = Path(name)
-        if source.resolve() != Path.cwd() / name or not source.is_file():
+        source = Path('GUIDE.md' if name == 'README.md' and Path('GUIDE.md').is_file() else name)
+        if source.resolve() != Path.cwd() / source or not source.is_file():
             raise ValueError(f'Unexpected file {name}')
         entries['needle-motion-lab/'+name] = source.read_bytes()
+    entries['needle-motion-lab/site/library.js'] = b'globalThis.motionLibrary = null;\n'
     archive('needle-motion-lab.zip', entries)
 
 

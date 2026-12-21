@@ -14,12 +14,14 @@
 !/site/
 /site/*
 !/site/lab.js
+!/site/library.js
 !/site/NOTICE.txt
 !/site/templates.zip
 !/site/needle-motion-lab.zip
 !/src/
 /src/*
 !/src/app.js
+!/src/package.json
 !/src/chat.js
 !/src/model.js
 !/src/provider.js

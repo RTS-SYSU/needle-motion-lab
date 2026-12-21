@@ -25,7 +25,7 @@ async function main() {
     p.on('console',msg=>{ if(msg.type()==='error') errors.push(msg.text().slice(0,150)) })
     await context.route(/^https?:\/\//,route=>{
       const req=route.request()
-      const assets=['','icon.svg','style.css','site/lab.js']
+      const assets=['','icon.svg','style.css','site/library.js','site/lab.js']
       if (live && !selected && req.method()==='GET' && assets.some(a=>req.url()===url+a)) return route.continue()
       bad.push(req.resourceType())
       return route.abort()

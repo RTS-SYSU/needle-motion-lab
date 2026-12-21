@@ -41,7 +41,7 @@ export function readCases(raw) {
     object(row, 'case')
     const label = text(row.label ?? row.name ?? row.id, 80)
     const id = text(row.execution_id, 100)
-    return {search:(label+' '+id).toLowerCase(),name:[label,id.slice(0,12)].filter(Boolean).join(' · ') || '#' + (index+1), playable:Array.isArray(row.frames)}
+    return {search:(label+' '+id).toLowerCase(),name:[label,id.slice(0,12)].filter(Boolean).join(' · ') || '#' + (index+1), playable:Array.isArray(row.frames) && !!row.scene}
   })
 }
 export function normalize(raw) {

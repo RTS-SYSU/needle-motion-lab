@@ -32,6 +32,7 @@ const app = bundle('app', {WORKER_BYTES:JSON.stringify(Buffer.from(worker).toStr
 const licenses = ['@jitl/quickjs-singlefile-cjs-release-sync','quickjs-emscripten-core','@noble/hashes','three']
 const notices = licenses.map(name => name + '\n\n' + read(path.join('node_modules',name,'LICENSE')).trim()).join('\n\n')
 fs.mkdirSync('site', {recursive:true})
+if (!fs.existsSync('site/library.js')) fs.writeFileSync('site/library.js', 'globalThis.motionLibrary = null;\n')
 fs.writeFileSync('site/lab.js', app)
 fs.writeFileSync('site/NOTICE.txt', notices + '\n')
 

@@ -53,7 +53,7 @@ function presentSlots() {
     const box = html('div',null,'slot' + (chosen?' filled':''))
     const item = html('button')
     item.id='pick-'+role
-    item.disabled = loading || Boolean(job)
+    item.disabled = loading || Boolean(job) || (Boolean(files.data?.readOnly) && role!=='data')
     const details=html('span')
     const subtitle = chosen ? chosen.name : role === 'data' ? 'JSON' : 'JS'
     details.append(html('b',t(role)),html('small',subtitle))
@@ -99,7 +99,12 @@ function refreshFiles(index = Number($('caseSelect').value) || 0) {
   $('filter').placeholder=t('search')
   if ($('filter').hidden) $('filter').value=''
   filterCases()
-  for (const id of ['mode','caseSelect','filter','choose','example','lang']) $(id).disabled = loading || Boolean(job)
+  $('caseCount').textContent=String((library?.records.length||0)+(files.data && !inLibrary()?rows.length:0)+1)
+  for (const id of ['mode','caseSelect','filter','choose','example','lang','cases','inspect']) $(id).disabled = loading || Boolean(job)
+  if (files.data?.readOnly) {
+    $('mode').disabled=true
+    $('inspect').disabled=true
+  }
   presentSlots()
   const missing = needed().filter(r=>!files[r])
   if (!job && !loading) {
@@ -149,6 +154,7 @@ async function readFiles(list, target) {
       if (role==='data') cases = readCases(raw)
       updates[role] = {name:text(f.name,120),raw}
     }
+    if (files.data?.readOnly && !updates.data) throw Error(t('readOnly'))
     resetOutput()
     Object.assign(files,updates)
     if (cases) {
@@ -504,6 +510,102 @@ function translate() {
   } else resetOutput()
 }
 for (const el of document.querySelectorAll('[data-i]')) icon(el.dataset.i,el)
+// A trusted distribution can include a data catalog next to the viewer.
+// Imported JSON is never a catalog or a script source. Replacing a selection
+// also replaces all script slots so it cannot reuse modules from another case.
+const library=globalThis.motionLibrary
+const inLibrary=()=>library?.documents.includes(files.data)
+const activeRecord=()=>library?.records.find(r=>library.documents[r.document]===files.data &&
+  r.index===$('caseSelect').selectedIndex)
+const terms=r=>[r.key,r.title,r.file,r.executionId,...r.aliases,...r.events,...r.witnesses].join(' ').toLowerCase()
+function playRecord(record) {
+  if (loading || job) return
+  const doc=library.documents[record.document]
+  const list=readCases(doc.raw)
+  if (!list[record.index]) throw Error('Invalid library index')
+  for (const r of library.records) if (r.document===record.document) {
+    list[r.index].name=r.key
+    list[r.index].search=terms(r)
+  }
+  discard()
+  files.data=doc
+  for (const role of roles.slice(1)) if (!doc.readOnly && library.scripts[role])
+    files[role]={name:role+'.js',raw:library.scripts[role]}
+  rows=list
+  $('mode').value='recorded'
+  refreshFiles(record.index)
+  run()
+}
+function fillCatalog() {
+  const body=$('recordings'), query=$('findCase').value.trim().toLowerCase()
+  body.replaceChildren()
+  function group(label, items, describe) {
+    let heading=false
+    items.forEach((item,i)=>{
+      const {key,detail,search,choose}=describe(item,i)
+      if (!search.includes(query)) return
+      if (!heading) body.append(html('h3',t(label)))
+      heading=true
+      const button=html('button')
+      button.append(html('b',key),html('small',detail))
+      button.onclick=()=>{
+        $('catalog').close()
+        try { choose() } catch (e) { fail(e.message) }
+      }
+      body.append(button)
+    })
+  }
+  if (files.data && !inLibrary()) group('selectedFile',rows,(row,i)=>({
+    key:row.name,detail:files.data.name,search:row.search,choose:()=>{
+      $('filter').value=''
+      resetOutput()
+      refreshFiles(i)
+      if (!$('run').disabled) run()
+    }
+  }))
+  if (library) group('libraryCases',library.records,r=>({
+    key:r.key,detail:[r.kind==='history'?t('archived'):null,r.title,...r.aliases,r.executionId.slice(0,12)].filter(Boolean).join(' · '),
+    search:terms(r),choose:()=>playRecord(r)
+  }))
+  group('sampleCase',[example],()=>({key:t('demoTitle'),detail:t('demoBadge'),
+    search:t('demoTitle').toLowerCase(),choose:discard}))
+  if (!body.childElementCount) body.append(html('p',t('noMatch')))
+  body.scrollTop=0
+}
+function browse(query='') {
+  pause()
+  $('findCase').placeholder=t('search')
+  $('findCase').value=query
+  fillCatalog()
+  $('catalog').showModal()
+  $('findCase').focus()
+}
+$('cases').onclick=()=>browse()
+$('findCase').oninput=fillCatalog
+$('closeCatalog').onclick=()=>$('catalog').close()
+$('inspect').hidden=library?.inspection!==true
+$('inspect').onclick=()=>{
+  pause()
+  const frame=document.createElement('iframe')
+  frame.title=t('modelTools')
+  frame.src='inspection.html#'+(activeRecord()?.executionId || '')
+  $('inspector').append(frame)
+  $('inspector').showModal()
+}
+$('closeTools').onclick=()=>$('inspector').close()
+$('inspector').onclose=()=>$('inspector').querySelector('iframe')?.remove()
+function bookmark() {
+  const key=location.hash.slice(1).toLowerCase()
+  if (!key || job || loading) return
+  if (key==='catalog') return browse()
+  const matches=library?.records.filter(r=>r.key.toLowerCase()===key ||
+    r.aliases.some(a=>a.toLowerCase()===key) || (key.length>=12 && r.executionId.startsWith(key))) || []
+  if (matches.length===1) {
+    $('catalog').close()
+    playRecord(matches[0])
+  } else browse(key)
+}
+window.addEventListener('hashchange',bookmark)
 $('lang').onclick=()=>{language=language==='zh'?'en':'zh';translate()}
 $('choose').onclick=()=>openPicker(null)
 $('filter').oninput=()=>{
@@ -627,3 +729,4 @@ const chat=mount({
 
 document.querySelector('.offline').hidden=location.protocol==='file:'
 translate()
+bookmark()

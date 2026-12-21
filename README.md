@@ -12,6 +12,10 @@ Inspect a 3D trajectory, switch between a full view and a projected profile, or 
 4. Select an event to seek, inspect its requested and reached values, and play its lead-in. Drag to orbit through either pole. Use the wheel to zoom, right-drag to pan, or pinch and pan with two fingers. Double-click the eye to turn the selected point toward you. Double-click empty space to reset. The profile projects onto a plane through the supplied guide direction. A projection alone cannot establish an intersection.
 5. **Stop** terminates the running worker. **Clear** discards the current local inputs and results and returns to the illustration.
 
+## Cases
+
+**Cases** opens the built-in example and lists rows from a selected file. Search by name or identifier. Choose a row to replay it when its inputs are ready. The downloadable app and website use the same empty library. Selecting a file only changes the current tab.
+
 ## Ask about a case
 
 On [GitHub Pages](https://rts-sysu.github.io/needle-motion-lab/) open **Ask** (the speech bubble on mobile) and choose **Connect**. Enter a trusted HTTPS API address, a short-lived API key and the provider's model ID. Choose **Use in this tab**. This stores settings in page memory only and sends no test request. Changing the address requires a key for that address. Disconnect in the model settings to forget credentials. Reloading or clearing the viewer also removes them.

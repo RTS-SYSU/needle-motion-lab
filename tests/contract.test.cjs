@@ -104,7 +104,7 @@ test('reject malformed documents, invalid geometry, nonfinite values and out-of-
   ]) assert.throws(()=>normalize({...example,...bad}))
 })
 test('the documented recording is playable',()=>{
-  const json=fs.readFileSync('README.md','utf8').split('~~~json')[1].split('~~~')[0]
+  const json=fs.readFileSync(fs.existsSync('GUIDE.md')?'GUIDE.md':'README.md','utf8').split('~~~json')[1].split('~~~')[0]
   assert.equal(normalize(JSON.parse(json)).end,1)
 })
 
