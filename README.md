@@ -14,6 +14,8 @@ Inspect a 3D trajectory, switch between a full view and a projected profile, or 
 
 ## Inspect the eye, needle and guide
 
+In the illustration the entry is on the front half of the eye, outside the iris. To inspect the mounting, select the 4 s marker and choose **View → Pivot → Right → Parallel**. Reduce transparency to see the shell. The centre of the hub base is at the opening and the narrow tube extends into the sphere. Advance to 5 s and 6 s to check that the junction stays in place. The flat base can tilt relative to the curved shell. The viewer does not simulate tissue deformation. All illustration dimensions and positions are invented. Imported scenes keep their supplied geometry.
+
 The opening and iris are landmarks fixed on the eye. Choose **Trocar** to zoom to the moving guide. In the illustration, play through 4–6 seconds to see it turn about the opening. For a stationary camera centre use **View → Pivot**. **Profile** realigns with the guide on every frame, which keeps the guide horizontal even during rotation. Choose **Overview** for a fixed viewing direction.
 
 - **Transparency** ranges from an opaque shell at 0% to a hidden eye at 100%. The eye button toggles visibility. **Fade close-ups** automatically dims the shell near the guide, tip or a finding. Changing the slider in a close-up switches to manual control.

@@ -17,9 +17,11 @@ export function reference(scene) {
   const f = V(scene.iris ?? [0,0,1])
   const top = V(scene.aperture?.axis ?? [0,1,0])
   const axes = triad(f,top)
-  // Face the entry side, leaving the instrument room at upper left. Only the
-  // display is rotated. The orientation of the iris relative to the port is fixed.
-  if (scene.aperture) {
+  // Use an oblique front view when both landmarks face the observer.
+  // With a rear opening, frame the entry side instead of hiding the port.
+  if (scene.aperture && scene.iris && top.dot(f)>0) {
+    axes.home=anglesToRotation(axes,44,21,0)
+  } else if (scene.aperture) {
     const before=triad(top,f)
     const after=triad(V([-.79,.54,.31]),V([.62,.1,.77]))
     axes.home=after.rotation.clone().invert().multiply(before.rotation).normalize()

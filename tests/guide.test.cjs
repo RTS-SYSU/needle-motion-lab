@@ -7,6 +7,57 @@ const {example, templates} = require('../src/templates.js')
 const scripts = Object.fromEntries(['kinematics', 'insertion', 'withdrawal']
   .map(role => [role, templates[role + '.js']]))
 
+test('the demo port is on the front sclera and the hub ends at the entry pivot',async()=>{
+  const {Vector3}=await import('three')
+  const v=p=>new Vector3(...p)
+  for (const raw of [example, JSON.parse(templates['case.json'])]) {
+    const {scene,frames}=normalize(raw)
+    const {center,radius,guide,iris,aperture}=scene
+    const angle=v(iris).angleTo(v(aperture.axis))
+    // A drawing constraint on this illustration only. Imported scenes keep
+    // their own landmarks, dimensions, seats and recorded motion.
+    assert.ok(angle>Math.PI/5 && angle<Math.PI/3,'port must be beyond the iris on the front hemisphere')
+    const entry=v(center).addScaledVector(v(aperture.axis),radius)
+    const tube=guide.sections.at(-1)
+    const hub=guide.sections.slice(0,-1)
+    const depth=hub.reduce((sum,s)=>sum+s.length,0)
+    assert.ok(hub.every(s=>s.outer>aperture.radius) && tube.outer<aperture.radius)
+    for(let i=0;i<=190;i++){
+      const axis=v(sample(frames,i/20).guideAxis)
+      const mouth=v(guide.start).addScaledVector(axis,guide.offset)
+      const seat=mouth.clone().addScaledVector(axis,depth)
+      const end=mouth.clone().addScaledVector(axis,guide.length)
+      assert.ok(seat.distanceTo(entry)<1e-9,'the hub-to-tube transition must remain at the opening')
+      assert.ok(mouth.distanceTo(v(center))>radius && end.distanceTo(v(center))<radius)
+      // On the circular rim plane the tilted tube has an elliptical section.
+      const cosine=-axis.dot(v(aperture.axis))
+      const sag=radius-Math.sqrt(radius**2-aperture.radius**2)
+      assert.ok(cosine>0 && tube.outer+sag*Math.sqrt(Math.max(0,1-cosine**2))<aperture.radius*cosine)
+    }
+  }
+})
+
+test('overview shows the iris and entry together and the projected tube starts at the pivot',async()=>{
+  const {Vector3}=await import('three')
+  const {reference}=await import('../src/camera.js')
+  const {View}=await import('../src/view.js')
+  const {scene,frames}=normalize(example)
+  const {home}=reference(scene)
+  const port=new Vector3(...scene.aperture.axis)
+  const facing=direction=>direction.clone().applyQuaternion(home).z
+  assert.ok(facing(port)>.5 && facing(new Vector3(...scene.iris))>.5)
+  const entry=new Vector3(...scene.center).addScaledVector(port,scene.radius)
+  for (const time of [0,4,4.5,5,5.5,6,7,9.5]) {
+    const frame=sample(frames,time), parts=[]
+    const tube=(start,axis,length,radius,type)=>{
+      if (type==='guide') parts.push({start,end:start.clone().addScaledVector(axis,length)})
+    }
+    View.prototype.drawTools.call({data:{scene},frame,tube})
+    assert.ok(parts.at(-2).end.distanceTo(entry)<1e-9)
+    assert.ok(parts.at(-1).start.distanceTo(entry)<1e-9)
+  }
+})
+
 test('the illustration turns the guide around a fixed opening without lateral drift', async () => {
   const {Vector3} = await import('three')
   const vector = values => new Vector3(...values)

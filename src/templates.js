@@ -4,19 +4,22 @@ export const example = {
   label: 'Illustration',
   scene:{
     unit:'u', center:[0,0,0], radius:1,
-    iris:[0.63,0.13,0.77],
-    aperture:{axis:[-0.8,0.48,0.36],radius:0.098},
+    // The opening sits on the front of the sphere, outside the iris.
+    iris:[-0.34,0.94,-0.05],
+    aperture:{axis:[-0.8,0.48,0.36],radius:0.045},
     guide:{
-      start:[-0.8,0.48,0.36],axis:[0.8,-0.48,-0.36],offset:-0.22,
-      inner:0.054,outer:0.141,length:0.485,
+      // The three hub bands end at the pivot. Only the narrow tube
+      // continues inward. The opening leaves room for the illustrated tilt.
+      start:[-0.8,0.48,0.36],axis:[0.8,-0.48,-0.36],offset:-0.135,
+      inner:0.029,outer:0.116,length:0.485,
       sections:[
-        {length:0.045,outer:0.124},
-        {length:0.064,outer:0.101},
-        {length:0.026,outer:0.141},
-        {length:0.35,outer:0.074}
+        {length:0.045,outer:0.106},
+        {length:0.064,outer:0.087},
+        {length:0.026,outer:0.116},
+        {length:0.35,outer:0.035}
       ]
     },
-    tool:[{length:0.9,radius:0.021},{length:1.36,radius:0.039}],
+    tool:[{length:0.9,radius:0.009},{length:1.36,radius:0.023}],
   },
   // The two directions are independent fields in every recorded pose. Here
   // both turn about the opening, which stays fixed on the sphere.
