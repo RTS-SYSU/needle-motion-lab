@@ -128,9 +128,13 @@ test('the shipped question classifier works without a browser model', async()=>{
     ['还有别的吗','examples'],['这个判断靠谱吗','evidence'],['how did it end','finish'],['unrelated','other']
   ]) assert.equal(nearest(text),category)
   const signal=new AbortController().signal
+  let probed=false
+  assert.deepEqual(await classify('还剩几微米','why',signal,{availability:async()=>{probed=true}}),
+    {topic:'numbers',native:false})
+  assert.equal(probed,false)
   for(const status of ['unavailable','downloadable','downloading']){
     let created=false
-    const result=await classify('请问还剩几微米','why',signal,{
+    const result=await classify('how far off','why',signal,{
       availability:async()=>status,create:async()=>{created=true}
     })
     assert.equal(created,false)

@@ -50,8 +50,10 @@
   // session for ambiguous questions. Each prompt is independent of the viewer.
   async function classify(question,previous,signal,model=globalThis.LanguageModel){
     const fallback=()=>({topic:nearest(question),native:false});
-    if(!model?.availability)return fallback();
-    const languages=/[\u3400-\u9fff]/.test(question)?['en','zh']:['en'];
+    // Use the bilingual classifier directly for Chinese. Declaring an unsupported
+    // input language can produce a browser error even in an availability probe.
+    if(!model?.availability || /[\u3400-\u9fff]/.test(question))return fallback();
+    const languages=['en'];
     const options={expectedInputs:[{type:'text',languages}],expectedOutputs:[{type:'text',languages:['en']}]};
     let session;
     try{
