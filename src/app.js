@@ -1,4 +1,5 @@
-import './chat.js'
+import {mount} from './chat.js'
+import {factsFor} from './model.js'
 import {roles, text, normalize, readCases, MAX_CASE, MAX_SCRIPT, sample, locate} from './format.js'
 import {icon} from './icons.js'
 import {translator} from './strings.js'
@@ -177,7 +178,7 @@ function release() {
 function discard() {
   ++epoch
   release()
-  chat.clear()
+  chat.disconnect()
   loading = false
   files = {}
   rows = []
@@ -565,7 +566,7 @@ document.addEventListener('drop',e=>{
 })
 // The assistant sees the last rendered result only. It never reads a case
 // document, selected source file or worker state.
-const chat=globalThis.CaseChat.mount({
+const chat=mount({
   before:$('help'),pause,
   examples(){
     if(!result || source==='demo' || rows.length<2) return []
@@ -596,6 +597,7 @@ const chat=globalThis.CaseChat.mount({
       if(matchMedia('(max-width:820px)').matches) $('output').scrollIntoView({block:'start'})
     }
     const info={
+      facts:factsFor(current,selected,demo),
       key:e || current, name:[$('source').textContent,$('name').textContent].filter(Boolean).join(' · '),empty,
       illustration:demo?(zh?'当前是示意动画。可以查看标记。要分析真实失败，请先选择案例文件和所需脚本，再运行。':
         'Illustration only. Explore a marker or choose a case and any required scripts, then run it to inspect real events.'):null,
@@ -616,7 +618,6 @@ const chat=globalThis.CaseChat.mount({
         title:seconds(e.time)+' · '+e.title,
         reason:[demo?empty:'',e.detail].filter(Boolean).join('\n'),
         numbers:values.length?values.join('\n'):e.detail,
-        timing:[e.detail,info.finish].filter(Boolean).join('\n'),
         jump:()=>jump(selected),replay:e.time>result.start?()=>jump(selected,true):null
       }
     }

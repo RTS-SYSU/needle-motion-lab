@@ -14,11 +14,17 @@ Inspect a 3D trajectory, switch between a full view and a projected profile, or 
 
 ## Ask about a case
 
-Choose **Ask** in the header. On narrow screens use the speech bubble next to the guide. Ask what happened, compare requested and reached values, or inspect an event and replay its lead-in. Click an event in the list to change the focus. A zero-duration event has no earlier motion. Only information supplied with the current result can be explained. Built-in markers are illustrative. After running a multi-case file, choose **Examples** and then **Run** on a row to compute or replay that row in the selected mode. The list can include runs without a failure.
+On [GitHub Pages](https://rts-sysu.github.io/needle-motion-lab/) open **Ask** (the speech bubble on mobile) and choose **Connect**. Enter a trusted HTTPS API address, a short-lived API key and the provider's model ID. Choose **Use in this tab**. This stores settings in page memory only and sends no test request. Changing the address requires a key for that address. Disconnect in the model settings to forget credentials. Reloading or clearing the viewer also removes them.
 
-The GitHub Pages app works directly in a browser without a server setup, key or extension. Explicit questions use shortcuts. For other English phrasing the page can ask an already available [browser language model](https://developer.chrome.com/docs/ai/prompt-api) to choose a topic from the question and preceding topic alone. It never requests a model download. A small bilingual nearest-neighbour classifier compares Chinese questions with generic phrases in the page. It also handles English when the browser model is unavailable or cannot produce an allowed label. The assistant makes no network requests.
+Use a gateway that supports [OpenAI-compatible Chat Completions](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create), a Bearer token, non-streaming text and browser CORS from `https://rts-sysu.github.io` for POST with Authorization and Content-Type. Enter the full endpoint ending in `/chat/completions` or the provider's base path (often `/v1`). A bare origin uses `/v1/chat/completions`. URL credentials, query strings, fragments, redirects and HTTP are rejected. There is no relay, shared key or hosted model on this site. The service you choose may charge for requests.
 
-The page supplies measurements, event times and actions from the selected result. The model cannot supply values, execute scripts or direct playback. Wording can be misclassified. Use the shortcut buttons to select the topic directly. The bin clears the discussion. Changing the event or result resets it. A template marker does not establish a failure. Use the original record to check any explanation.
+Select a case and run it, or replay a recording, then choose an event. Enter a question in Chinese or English. The model is asked to reply in Chinese. Review the destination, summary and question. Expand **Full request body** to check the exact messages before choosing **Send to model**. A new question includes up to two recent model exchanges from this event, with each previous answer limited to 1,800 characters. Selecting another event, case or language, changing settings or clearing the discussion resets that history. Stopping the request cannot recall data already sent.
+
+**What leaves the viewer.** The service receives the confirmed request body and the key in an Authorization header, plus ordinary browser request metadata. [The summary](src/model.js) uses fixed qualitative labels, such as controller refusal or a contact alert followed by completion. No case text, identifiers, script source, motion parameters, geometry values, numerical readings, trajectory, original timestamps or local inspection replies are included automatically. The browser blocks common pasted values, code and credentials in questions. It cannot identify every secret in prose. Keep questions generic. Review the summary as well as the conversation. Do not send even categorical observations to an unapproved service.
+
+**Key handling.** A key in a browser can be read by compromised page code, extensions or anyone with access to that session. Use an approved gateway with a temporary, scoped, low-quota token. Follow your provider's [key safety guidance](https://help.openai.com/en/articles/5112595-best-practices-for-api-key-safety). Do not enter a production secret. The app does not persist credentials or chats. The chosen provider controls retention on its side.
+
+The page keeps **Details**, **Values**, **Outcome**, **Locate** and **Replay lead-in** independent of the model. An instantaneous event has no prior motion. A multi-case input offers **Examples** and explicit **Run** actions. These controls work without a key, including in the offline ZIP. That ZIP omits the network worker. Model responses are untrusted plain text. They cannot run commands, select files or move the playback cursor. Check any proposed explanation against the original evidence. A template marker is only an illustration.
 
 ## Inspect the eye, needle and guide
 
@@ -34,7 +40,7 @@ The opening and iris are landmarks fixed on the eye. Choose **Trocar** to zoom t
 
 ## Local files and trust
 
-The page reads selected files into memory. It has no upload endpoint, account, analytics, external script host, or persistent input store. A normal visit requests static site files. Download buttons request the corresponding archives. The app does not submit case data or scripts. Visiting a website necessarily exposes ordinary request metadata to its host.
+The page reads selected files into memory. There is no case upload endpoint, analytics script or persistent input store. A normal visit requests static site files. Download buttons fetch the corresponding archives. On the HTTPS site only, confirming a model prompt starts a dedicated [request worker](src/provider.js). The main page retains its restrictive connection policy. The worker gets only the configured credentials, endpoint and reviewed body. It cannot read the viewer DOM. Model errors are shown without echoing provider response bodies.
 
 For confidential work, obtain and inspect the viewer first, verify the copy against the reviewed revision, disconnect from the network, unzip the entire folder and open **index.html** in a recent browser with WebAssembly and workers. No server, package installation or WebGL is needed. A live page can change. Browser extensions, the browser itself and the local device remain part of the trust boundary.
 
@@ -94,7 +100,10 @@ npm ci --ignore-scripts
 npm run build
 npm test
 npm run check:browser
+node tests/model.cjs
 node tests/viewport.cjs
 ~~~
 
 The optional browser check needs Playwright resolvable by Node and a local Chrome installation. It uses only synthetic inputs. The viewport check exercises WebGL 2 and software projection with the illustration. Pass the path to an extracted index.html as an argument to either browser script to check a specific offline copy. The build embeds QuickJS, its JavaScript bindings, the digest helper and the 3D math library. See [third-party licenses](site/NOTICE.txt). The public interface is documented here and illustrated by [the template source](src/templates.js).
+
+The [model check](tests/model.cjs) uses synthetic records, a dummy token and intercepted requests. It covers the Chinese dialogue, privacy preview, history reset, credentials, cancellations, redirects, errors and text rendering. With `--live` it reads deployed static assets while still intercepting the test provider. For a real completion test set `LAB_TEST_PORT` to a loopback Chat Completions test service. No user credentials are needed. An intercepted request does not verify your provider's CORS, authorization or output quality.

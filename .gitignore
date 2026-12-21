@@ -21,6 +21,8 @@
 /src/*
 !/src/app.js
 !/src/chat.js
+!/src/model.js
+!/src/provider.js
 !/src/format.js
 !/src/icons.js
 !/src/session.js
@@ -36,6 +38,7 @@
 !/tests/
 /tests/*
 !/tests/browser.cjs
+!/tests/model.cjs
 !/tests/contract.test.cjs
 !/tests/worker.cjs
 !/tests/guide.test.cjs

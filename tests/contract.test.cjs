@@ -108,50 +108,44 @@ test('the documented recording is playable',()=>{
   assert.equal(normalize(JSON.parse(json)).end,1)
 })
 
-test('case chat distinguishes a current failure from browsing other examples',()=>{
-  require('../src/chat.js')
-  const {intent}=globalThis.CaseChat
-  assert.equal(intent('Show me failure cases'),'examples')
-  assert.equal(intent('这个反例为什么失败？'),'why')
-  assert.equal(intent('那差多少？'),'numbers')
-  assert.equal(intent('最后完成了吗？'),'finish')
-  assert.equal(intent('How was this verified?'),'evidence')
-  assert.equal(intent('Replay the event'),'time')
-  assert.equal(intent('unrelated'),'')
-})
-
-test('the shipped question classifier works without a browser model', async()=>{
-  require('../src/chat.js')
-  const {classify,nearest}=globalThis.CaseChat
-  for(const [text,category] of [
-    ['请问还剩几微米','numbers'],['能带我到那个瞬间吗','time'],['what went wrong here','why'],
-    ['还有别的吗','examples'],['这个判断靠谱吗','evidence'],['how did it end','finish'],['unrelated','other']
-  ]) assert.equal(nearest(text),category)
-  const signal=new AbortController().signal
-  let probed=false
-  assert.deepEqual(await classify('还剩几微米','why',signal,{availability:async()=>{probed=true}}),
-    {topic:'numbers',native:false})
-  assert.equal(probed,false)
-  for(const status of ['unavailable','downloadable','downloading']){
-    let created=false
-    const result=await classify('how far off','why',signal,{
-      availability:async()=>status,create:async()=>{created=true}
-    })
-    assert.equal(created,false)
-    assert.deepEqual(result,{topic:'numbers',native:false})
+const {factsFor,endpoint,settings,payload,publicQuestion}=require('../src/model.js')
+test('model connections are explicit and require a clean HTTPS address',()=>{
+  assert.equal(endpoint('https://gateway.invalid'),'https://gateway.invalid/v1/chat/completions')
+  for(const tail of ['','/','/chat/completions','/chat/completions/']){
+    assert.equal(endpoint('https://gateway.invalid/custom/v1'+tail),'https://gateway.invalid/custom/v1/chat/completions')
   }
+  for(const bad of ['http://example.invalid','ftp://x','https://u:p@x','https://x/?secret','https://x/#a','/relative'])
+    assert.throws(()=>endpoint(bad))
+  assert.throws(()=>settings('https://x','','model'))
+  assert.throws(()=>settings('https://x','invalid key','model'))
+  assert.throws(()=>settings('https://x','temporary','model\nnot-allowed'))
 })
-
-test('browser model can return only an allowlisted topic and releases the session',async()=>{
-  require('../src/chat.js')
-  const {classify}=globalThis.CaseChat
-  let output='time',released=0
-  const model={availability:async()=>'available',create:async()=>({
-    prompt:async()=>output,destroy:()=>released++
-  })}
-  const signal=new AbortController().signal
-  assert.deepEqual(await classify('Find that spot','why',signal,model),{topic:'time',native:true})
-  output='<img onerror="x">'
-  assert.deepEqual(await classify('how did it end','time',signal,model),{topic:'finish',native:false})
-  assert.equal(released,2)
+test('model context contains only fixed observations, including a terminal state distinct from contact',()=>{
+  const privateText='never-share-this'
+  const r={events:[{code:'touch',title:privateText,actual:privateText,requested:privateText,detail:privateText,time:17}],
+    start:3,end:30,frames:[{time:17,gap:-6.78345}],status:'Controller finished',note:privateText,evidence:privateText,comparison:privateText}
+  const facts=factsFor(r,0)
+  const data=payload('example',facts,[],'请解释还有哪些可能性。')
+  assert.match(data.messages[0].content,/几何接触告警/)
+  assert.match(data.messages[0].content,/控制器报告完成/)
+  assert.match(data.messages[0].content,/间隙为负/)
+  assert.doesNotMatch(JSON.stringify(data),/never-share-this|6\.78345|17|30/)
+  assert.deepEqual(factsFor(r,0,true),['示意标记，不能用于判断真实故障'])
+  r.events[0].code='evDenied'
+  r.events[0].title='预检拒绝，零动作'
+  r.events[0].time=r.end=r.start
+  assert.match(factsFor(r,0).join(' '),/预检未通过.*零时长记录/)
+  r.events[0].title='Second feed rejected'
+  assert.match(factsFor(r,0).join(' '),/后续进给被拒/)
+})
+test('question guard rejects values, credentials and code and retains free-form follow-ups',()=>{
+  for(const q of ['12 mm','１．２毫米','零点五毫米','API Key test','sk-secret','code(){}','a+b=c','const x','运动学数据','退针策略','https://x'])
+    assert.throws(()=>publicQuestion(q))
+  const q='能用中文举例解释这里的风险吗。'
+  assert.equal(publicQuestion(q),q)
+  const earlier=['首轮','追问','再问'].map(question=>({question,answer:'模型答复'}))
+  const msgs=payload('example',[],earlier,q).messages
+  assert.deepEqual(msgs.map(m=>m.role),['system','user','assistant','user','assistant','user'])
+  assert.equal(msgs.at(-1).content,q)
+  assert.doesNotMatch(JSON.stringify(msgs),/首轮/)
 })
