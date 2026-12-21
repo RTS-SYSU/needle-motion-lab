@@ -234,7 +234,14 @@ body.expanded{overflow:hidden}
 .options{margin:16px 0 0;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
 .options a,.options button{color:var(--teal);font-size:13px}
 .options button{padding:9px 11px;border:1px solid var(--teal)}
-@media(max-width:720px){.offline span{display:none}.offline{padding:8px}.local span{display:none}}
+@media(max-width:820px){.offline span{display:none}.offline{padding:8px}.local span{display:none}}
+/* The hosted header has one more action than the extracted viewer. Give
+   the title a second line before taking space from the action buttons. */
+@media(max-width:560px){
+  header .brand{min-width:0;white-space:normal;line-height:1.08;letter-spacing:-.3px}
+  header .brand img,header .local,header nav{flex:none}
+  header nav{gap:2px}
+}
 @media(max-width:360px){header .brand{font-size:14px}nav button,.offline{padding:5px}.brand img{height:26px;width:26px}.links button{font-size:10px}}
 
 #eventDetail h3 time{color:#416a77;font-size:12px;font-weight:500;margin-right:9px;font-variant-numeric:tabular-nums}

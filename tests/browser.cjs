@@ -153,9 +153,15 @@ async function main() {
     await p.click('#clear')
     await p.click('#lang')
     assert.equal(await text('#source'),'Example')
-    for (const width of [820,390,320]) {
+    // Exercise the hosted layout on a file build too, without following the link.
+    if(!live) await p.locator('.offline').evaluate(a=>{a.hidden=false})
+    for (const width of [820,390,360,320]) {
       await p.setViewportSize({width,height:780})
-      assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
+      await toggle.click()
+      const overflow=await p.evaluate(()=>document.documentElement.scrollWidth-innerWidth)
+      assert.ok(overflow<=0,'Header or panel exceeds '+width+' px by '+overflow+' px')
+      assert.ok(await chat.locator('.send').isVisible())
+      await chat.getByRole('button',{name:'Close',exact:true}).click()
       assert.ok(await p.locator('#play').isVisible())
     }
     await p.click('#lang')
@@ -164,7 +170,7 @@ async function main() {
     assert.deepEqual(bad,[])
     assert.deepEqual(network,[])
     console.log(JSON.stringify({url:live?'public':'offline',networkAfterSelection:network.length,
-      errors:errors.length,viewportChecks:4,templateRuns:2,recordings:2,cancelled:true}))
+      errors:errors.length,viewportChecks:5,templateRuns:2,recordings:2,cancelled:true}))
   } finally { await browser.close() }
 }
 main().catch(e=>{console.error(e.message.slice(0,1200));process.exitCode=1})
