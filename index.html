@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; worker-src blob:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta name="referrer" content="no-referrer">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Needle Motion Lab</title>
+  <link rel="icon" href="icon.svg">
+  <link rel="stylesheet" href="style.css">
+  <script defer src="site/lab.js"></script>
+</head>
+<body>
+  <header>
+    <div class="brand"><img alt="" width="38" height="38" src="icon.svg">Needle Motion Lab</div>
+    <button id="privacy" class="local" data-title="local"><i data-i="lock"></i><span data-t="local"></span></button>
+    <nav>
+      <a class="offline" href="site/needle-motion-lab.zip" download="needle-motion-lab.zip" data-title="offlineZip"><i data-i="download"></i><span data-t="offlineZip"></span></a>
+      <button id="help" data-title="guide"><i data-i="book"></i><span data-t="guide"></span></button>
+      <button id="lang"><i data-i="language"></i><span>EN</span></button>
+    </nav>
+  </header>
+  <noscript>This viewer requires JavaScript.</noscript>
+  <main>
+    <aside id="loader">
+      <div class="row">
+        <h1 data-t="files"></h1>
+        <button id="clear" class="quiet"><i data-i="clear"></i><span data-t="clear"></span></button>
+      </div>
+      <button id="choose" class="drop">
+        <i data-i="folder"></i><b data-t="choose"></b><small data-t="chooseHint"></small>
+      </button>
+      <input id="picker" type="file" multiple accept=".js,.mjs,.json" hidden>
+      <div id="slots"></div>
+      <label class="select-row" id="caseRow" hidden><span data-t="caseSelect"></span><input id="filter" type="search" autocomplete="off" spellcheck="false" data-title="search" hidden><select id="caseSelect"></select></label>
+      <label class="select-row" for="mode"><span data-t="mode"></span>
+        <select id="mode">
+          <option value="full" data-t="full"></option>
+          <option value="insertion" data-t="inOnly"></option>
+          <option value="withdrawal" data-t="outOnly"></option>
+          <option value="recorded" data-t="recorded"></option>
+        </select>
+      </label>
+      <div id="inputStatus" role="status"></div>
+      <button id="run" class="primary"><i data-i="play"></i><span data-t="run"></span></button>
+      <div class="links">
+        <button id="templates"><i data-i="download"></i><span data-t="templates"></span></button>
+        <button id="example"><i data-i="orbit"></i><span data-t="demo"></span></button>
+      </div>
+      <p class="safety" data-t="safety"></p>
+    </aside>
+    <section id="output">
+      <div class="panel">
+        <div id="viewport">
+          <canvas id="world" aria-label="3D"></canvas>
+          <canvas id="overlay" aria-hidden="true"></canvas>
+          <div class="viewbar">
+            <div class="identity">
+              <div class="badge" id="source"></div><strong id="name"></strong>
+            </div>
+            <div class="views">
+              <button id="home" data-title="home"><i data-i="home"></i><span data-t="home"></span></button>
+              <button id="focus" data-title="focus"><i data-i="focus"></i><span data-t="focus"></span></button>
+              <button id="section" data-title="section"><i data-i="slice"></i><span data-t="section"></span></button>
+            </div>
+          </div>
+          <div class="tools">
+            <button id="plus" data-title="zoomIn"><i data-i="plus"></i></button>
+            <button id="minus" data-title="zoomOut"><i data-i="minus"></i></button>
+            <button id="trail" data-title="trail" aria-pressed="true"><i data-i="path"></i></button>
+            <button id="expand" data-title="expand"><i data-i="expand"></i></button>
+          </div>
+          <div class="strip">
+            <div class="readouts">
+              <span id="phaseGroup"><small data-t="phase"></small><b id="phase"></b></span>
+              <span id="gapGroup"><small id="gapTitle" data-t="gap"></small><b id="gap"></b></span>
+              <span><small data-t="tip"></small><b id="tip"></b></span>
+            </div>
+            <span class="hint" id="orbitHint" data-t="orbitHint"></span>
+          </div>
+          <div id="empty" hidden><i data-i="orbit"></i><p></p></div>
+        </div>
+        <div id="chapters" hidden></div>
+        <div class="playback">
+          <button id="prev" data-title="prev"><i data-i="prev"></i></button>
+          <button id="play" class="round" data-title="play"><i data-i="play"></i></button>
+          <button id="next" data-title="next"><i data-i="next"></i></button>
+          <div class="track">
+            <div id="markers"></div>
+            <input type="range" id="time" min="0" max="1" value="0" step="any" data-title="time">
+          </div>
+          <output id="clock"></output>
+          <select id="speed" data-title="speed">
+            <option>0.25×</option><option>0.5×</option><option selected>1×</option>
+            <option>2×</option><option>4×</option><option>8×</option>
+          </select>
+        </div>
+      </div>
+      <section id="report">
+        <div class="reportTitle">
+          <h2 data-t="events"></h2><span id="count"></span>
+          <span id="outcome"></span>
+        </div>
+        <div id="eventBody">
+          <div id="eventList"></div>
+          <article id="eventDetail" aria-live="polite"></article>
+        </div>
+        <div id="notes"></div>
+      </section>
+    </section>
+  </main>
+  <dialog id="guide">
+    <div class="row"><h2 data-t="guide"></h2><button id="close" data-title="close"><i data-i="close"></i></button></div>
+    <div id="guideText"></div><div id="downloads"></div>
+    <div class="options">
+      <a href="site/templates.zip" download="templates.zip" data-t="zip"></a>
+      <button id="try" data-t="try"></button>
+    </div>
+  </dialog>
+</body>
+</html>
