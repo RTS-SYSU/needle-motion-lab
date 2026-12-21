@@ -1,3 +1,4 @@
+import './chat.js'
 import {roles, text, normalize, readCases, MAX_CASE, MAX_SCRIPT, sample, locate} from './format.js'
 import {icon} from './icons.js'
 import {translator} from './strings.js'
@@ -176,6 +177,7 @@ function release() {
 function discard() {
   ++epoch
   release()
+  chat.clear()
   loading = false
   files = {}
   rows = []
@@ -322,6 +324,7 @@ function step(n) {
 function resetOutput() {
   pause()
   result=null
+  chat.clear()
   source='empty'
   selected=-1
   view.load(null)
@@ -380,6 +383,7 @@ function eventDetail(i, jump=true) {
     actions.append(lead)
   }
   detail.append(actions)
+  chat.update()
 }
 function report() {
   const {events,start,end}=result
@@ -439,6 +443,7 @@ function display(data, initial) {
   selected=initial ?? Math.max(0,data.events.findIndex(e=>e.level==='alert'))
   if (data.events.length) eventDetail(selected)
   else seek(result.start)
+  chat.update()
   if (source!=='demo' && window.matchMedia('(max-width: 820px)').matches) $('output').scrollIntoView({block:'start'})
 }
 function showDemo() {
@@ -558,5 +563,66 @@ document.addEventListener('drop',e=>{
   $('choose').classList.remove('hover')
   readFiles(Array.from(e.dataTransfer.files),null)
 })
+// The assistant sees the last rendered result only. It never reads a case
+// document, selected source file or worker state.
+const chat=globalThis.CaseChat.mount({
+  before:$('help'),pause,
+  examples(){
+    if(!result || source==='demo' || rows.length<2) return []
+    return rows.map((row,index)=>({
+      label:(language==='zh'?'运行 ':'Run ')+(index+1)+' · '+row.name,
+      close:true,
+      run:()=>{
+        if(job || loading || rows[index]!==row) return
+        $('filter').value=''
+        refreshFiles(index)
+        if(!$('run').disabled) run()
+      }
+    }))
+  },
+  read() {
+    if(!result) return null
+    const current=result, e=result.events[selected]
+    const zh=language==='zh', demo=source==='demo'
+    const empty=demo?(zh?'内置示意，标记不代表实际故障。':'Illustration only. Markers do not establish a failure.'):
+      (zh?'这次运行没有报告事件。':'This run reported no events.')
+    const jump=(i,lead=false)=>{
+      if(current!==result) return
+      eventDetail(i)
+      if(lead) {
+        const at=current.events[i].time
+        seek(Math.max(current.start,at-1.5));stopAt=at;play()
+      }
+      if(matchMedia('(max-width:820px)').matches) $('output').scrollIntoView({block:'start'})
+    }
+    const info={
+      key:e || current, name:[$('source').textContent,$('name').textContent].filter(Boolean).join(' · '),empty,
+      illustration:demo?(zh?'当前是示意动画。可以查看标记。要分析真实失败，请先选择案例文件和所需脚本，再运行。':
+        'Illustration only. Explore a marker or choose a case and any required scripts, then run it to inspect real events.'):null,
+      finish:[$('outcome').textContent,seconds(result.end),result.note].filter(Boolean).join('\n'),
+      evidence:[result.evidence,result.comparison,result.note].filter(Boolean).join('\n') ||
+        (zh?'没有随附独立核对信息。':'No independent checks supplied.'),
+      more:result.events.slice(0,8).map((entry,i)=>({
+        label:seconds(entry.time)+' · '+entry.title,close:true,run:()=>jump(i)
+      }))
+    }
+    if(!info.more.length) info.more=null
+    if(e) {
+      const values=[e.requested && t('request')+'  '+e.requested,e.actual && t('actual')+'  '+e.actual].filter(Boolean)
+      // Only quote a measured gap at an exact frame. Never interpolate a reading for chat.
+      const exact=result.frames.find(f=>f.time===e.time)
+      if(Number.isFinite(exact?.gap)) values.unshift((result.scene.gapLabel || t('gap'))+'  '+format(exact.gap)+' '+result.scene.unit)
+      info.event={
+        title:seconds(e.time)+' · '+e.title,
+        reason:[demo?empty:'',e.detail].filter(Boolean).join('\n'),
+        numbers:values.length?values.join('\n'):e.detail,
+        timing:[e.detail,info.finish].filter(Boolean).join('\n'),
+        jump:()=>jump(selected),replay:e.time>result.start?()=>jump(selected,true):null
+      }
+    }
+    return info
+  }
+})
+
 document.querySelector('.offline').hidden=location.protocol==='file:'
 translate()

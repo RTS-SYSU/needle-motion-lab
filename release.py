@@ -10,7 +10,7 @@ STATIC = {'index.html', 'icon.svg', 'style.css', 'README.md', 'site/lab.js',
           'site/NOTICE.txt', 'site/templates.zip'}
 OFFLINE = 'site/needle-motion-lab.zip'
 FILES = STATIC | {OFFLINE, '.gitignore', '.nojekyll', 'package.json', 'package-lock.json',
-                  'package.py', 'release.py', 'build.cjs', 'src/app.js', 'src/format.js',
+                  'package.py', 'release.py', 'build.cjs', 'src/app.js', 'src/chat.js', 'src/format.js',
                   'src/icons.js', 'src/session.js', 'src/strings.js', 'src/support.js',
                   'src/templates.js', 'src/view.js', 'src/worker.js', 'tests/browser.cjs',
                   'src/globe.js', 'src/surface.js', 'src/camera.js', 'src/navigation.js',

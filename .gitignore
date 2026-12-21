@@ -20,6 +20,7 @@
 !/src/
 /src/*
 !/src/app.js
+!/src/chat.js
 !/src/format.js
 !/src/icons.js
 !/src/session.js

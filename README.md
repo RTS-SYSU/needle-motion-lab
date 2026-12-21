@@ -12,6 +12,14 @@ Inspect a 3D trajectory, switch between a full view and a projected profile, or 
 4. Select an event to seek, inspect its requested and reached values, and play its lead-in. Drag to orbit through either pole. Use the wheel to zoom, right-drag to pan, or pinch and pan with two fingers. Double-click the eye to turn the selected point toward you. Double-click empty space to reset. The profile projects onto a plane through the supplied guide direction. A projection alone cannot establish an intersection.
 5. **Stop** terminates the running worker. **Clear** discards the current local inputs and results and returns to the illustration.
 
+## Ask about a case
+
+Choose **Ask** in the header. Ask what happened, compare requested and reached values, or inspect an event and replay its lead-in. Click an event in the list to change the focus. A zero-duration event has no earlier motion. Only information supplied with the current result can be explained. Built-in markers are illustrative. After running a multi-case file, choose **Examples** and then **Run** on a row to compute or replay that row in the selected mode. The list can include runs without a failure.
+
+The GitHub Pages app works directly in a browser without a server setup, key or extension. Explicit questions use shortcuts. For other phrasing the page can ask an already available [browser language model](https://developer.chrome.com/docs/ai/prompt-api) to choose a topic from the question and preceding topic alone. It never requests a model download. When that facility is absent or cannot produce an allowed label, a small bilingual nearest-neighbour classifier compares the wording with generic phrases in the page. The assistant makes no network requests.
+
+The page supplies measurements, event times and actions from the selected result. The model cannot supply values, execute scripts or direct playback. Wording can be misclassified. Use the shortcut buttons to select the topic directly. The bin clears the discussion. Changing the event or result resets it. A template marker does not establish a failure. Use the original record to check any explanation.
+
 ## Inspect the eye, needle and guide
 
 In the illustration the entry is on the front half of the eye, outside the iris. To inspect the mounting, select the 4 s marker and choose **View → Pivot → Right → Parallel**. Reduce transparency to see the shell. The centre of the hub base is at the opening and the narrow tube extends into the sphere. Advance to 5 s and 6 s to check that the junction stays in place. The flat base can tilt relative to the curved shell. The viewer does not simulate tissue deformation. All illustration dimensions and positions are invented. Imported scenes keep their supplied geometry.

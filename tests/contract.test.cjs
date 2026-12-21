@@ -107,3 +107,47 @@ test('the documented recording is playable',()=>{
   const json=fs.readFileSync('README.md','utf8').split('~~~json')[1].split('~~~')[0]
   assert.equal(normalize(JSON.parse(json)).end,1)
 })
+
+test('case chat distinguishes a current failure from browsing other examples',()=>{
+  require('../src/chat.js')
+  const {intent}=globalThis.CaseChat
+  assert.equal(intent('Show me failure cases'),'examples')
+  assert.equal(intent('这个反例为什么失败？'),'why')
+  assert.equal(intent('那差多少？'),'numbers')
+  assert.equal(intent('最后完成了吗？'),'finish')
+  assert.equal(intent('How was this verified?'),'evidence')
+  assert.equal(intent('Replay the event'),'time')
+  assert.equal(intent('unrelated'),'')
+})
+
+test('the shipped question classifier works without a browser model', async()=>{
+  require('../src/chat.js')
+  const {classify,nearest}=globalThis.CaseChat
+  for(const [text,category] of [
+    ['请问还剩几微米','numbers'],['能带我到那个瞬间吗','time'],['what went wrong here','why'],
+    ['还有别的吗','examples'],['这个判断靠谱吗','evidence'],['how did it end','finish'],['unrelated','other']
+  ]) assert.equal(nearest(text),category)
+  const signal=new AbortController().signal
+  for(const status of ['unavailable','downloadable','downloading']){
+    let created=false
+    const result=await classify('请问还剩几微米','why',signal,{
+      availability:async()=>status,create:async()=>{created=true}
+    })
+    assert.equal(created,false)
+    assert.deepEqual(result,{topic:'numbers',native:false})
+  }
+})
+
+test('browser model can return only an allowlisted topic and releases the session',async()=>{
+  require('../src/chat.js')
+  const {classify}=globalThis.CaseChat
+  let output='time',released=0
+  const model={availability:async()=>'available',create:async()=>({
+    prompt:async()=>output,destroy:()=>released++
+  })}
+  const signal=new AbortController().signal
+  assert.deepEqual(await classify('Find that spot','why',signal,model),{topic:'time',native:true})
+  output='<img onerror="x">'
+  assert.deepEqual(await classify('how did it end','time',signal,model),{topic:'finish',native:false})
+  assert.equal(released,2)
+})
