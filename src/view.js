@@ -1,8 +1,11 @@
 import {Vector3, Quaternion, Matrix4} from 'three'
 
-// The camera is orthographic. Its quaternion can pass both poles without a
-// pitch clamp. All paths, rings and profiles are projected from world space.
-// Canvas keeps the same camera and controls on devices without WebGL.
+import {Globe} from './globe.js'
+import {drawEye,clipEye} from './surface.js'
+import {reference,triad,surfacePoint,anglesToRotation,rotationToAngles} from './camera.js'
+
+// A single camera drives WebGL, the analytical profile and the fallback.
+// Pose imports own the motion. Camera operations never update motion time.
 const V = a => new Vector3(...a)
 const normal = a => V(a).normalize()
 const tau = 2 * Math.PI
@@ -37,6 +40,21 @@ function line(ctx, pts, color, width = 1, fill = null) {
 function point(x,y) { return {x,y} }
 export class View {
   constructor(canvas, hud, onMode) {
+    this.mesh = document.getElementById('mesh')
+    try { this.globe = new Globe(this.mesh) } catch { this.globe=null }
+    this.mesh.addEventListener('webglcontextlost',e=>{
+      e.preventDefault()
+      this.globe?.dispose()
+      this.globe=null
+      this.draw()
+    })
+    this.mesh.addEventListener('webglcontextrestored',()=>{
+      try { this.globe=new Globe(this.mesh) } catch { this.globe=null }
+      this.draw()
+    })
+    this.history=[]
+    this.saved=[]
+    this.resetLayers()
     this.canvas = canvas
     this.hud = hud
     this.ctx = canvas.getContext('2d')
@@ -53,6 +71,16 @@ export class View {
     this.size.observe(canvas)
     this.resize()
   }
+  resetLayers() {
+    this.alpha=.72
+    this.fade=true
+    this.grid=this.cut=false
+    this.perspective=Boolean(this.globe)
+    this.saved=[]
+  }
+  get opacity() {
+    return this.fade && !['home','eye'].includes(this.mode) ? this.alpha*.24 : this.alpha
+  }
   resize() {
     const {width,height} = this.canvas.getBoundingClientRect()
     this.w = width
@@ -66,12 +94,21 @@ export class View {
     this.draw()
   }
   load(data) {
+    this.stopSpin()
+    this.history=[]
+    this.axes=null
+    this.picks=[]
+    this.site=null
+    this.highlight=null
+    this.meridian=0
+    if (!data && this.globe) this.globe.clear()
     this.data = data
     this.frame = this.event = this.anchor = this.bounds = null
     this.pointer.clear()
     this.pan = point(0,0)
     this.zoom = 1
     if (data) {
+      this.axes=reference(data.scene)
       this.center = V(data.scene.center)
       this.radius = data.scene.radius
       // Grow a stable orbit sphere to include distant initial readings and
@@ -87,30 +124,126 @@ export class View {
       for (const f of data.frames) include(f.tip)
       for (const e of data.events) if (e.point) include(e.point)
       this.frame = data.frames[0]
-      this.setMode('home')
+      this.setMode('home',false)
     } else {
       this.center = null
       this.target = null
       this.draw()
     }
   }
-  update(frame, event) {
-    this.frame = frame
-    if (event && this.mode!=='home') this.anchor = event.point
-    this.event = event
+  update(frame,event) {
+    this.frame=frame
+    this.event=event
+    if (event?.point) {
+      this.highlight=event.point
+      if (this.mode==='focus' || this.mode==='section') this.anchor=event.point
+    }
     this.draw()
   }
-  setMode(mode) {
+  // A bookmark contains only a camera and focus choice. The actual point
+  // is looked up on the active tape each time, including after a new run.
+  snapshot() {
+    // At a pole, the quaternion alone cannot distinguish azimuth from roll.
+    return {rotation:this.rotation.clone(),meridian:this.meridian,zoom:this.zoom,pan:{...this.pan},
+      mode:this.mode,site:this.site,perspective:this.perspective}
+  }
+  remember() {
+    this.stopSpin()
     if (!this.data) return
-    this.mode = mode
-    this.anchor = mode === 'home' ? null : this.event?.point
-    this.zoom = 1
-    this.pan = point(0,0)
-    const ref = this.data.scene.guide?.axis ?? this.data.frames[0].axis
-    this.rotation.setFromUnitVectors(normal(ref),normal([0.65,-0.68,-0.34]))
-    if (mode === 'section') this.sectionBasis()
+    if (this.history.length>=24) this.history.shift()
+    this.history.push(this.snapshot())
+  }
+  restore(state) {
+    if (!state || !this.data) return
+    this.stopSpin()
+    const {scene}=this.data
+    if ((['guide','pivot'].includes(state.mode) && !scene.guide) ||
+        (state.mode==='sites' && !scene.sites.length)) return this.setMode('home',false)
+    this.mode=state.mode
+    this.site=state.site<scene.sites.length?state.site:null
+    this.anchor=['section','focus'].includes(this.mode)?this.highlight:null
+    this.rotation.copy(state.rotation)
+    this.meridian=state.meridian
+    this.pan={...state.pan}
+    this.zoom=state.zoom
+    this.perspective=state.perspective
+    this.onMode(this.mode)
+    this.draw()
+  }
+  setMode(mode,save=true) {
+    if (!this.data) return
+    if (save) this.remember()
+    const reset=this.mode==='section'
+    this.mode=mode
+    this.anchor=['focus','section'].includes(mode) ? this.highlight : null
+    this.zoom=1
+    this.pan=point(0,0)
+    if (mode==='home' || reset) this.rotation.copy(this.axes.home)
+    if (mode==='home') this.perspective=Boolean(this.globe)
     this.onMode(mode)
     this.draw()
+  }
+  angles() {
+    const angles=rotationToAngles(this.axes,this.rotation,this.meridian)
+    this.meridian=angles[0]
+    return angles
+  }
+  setAngles(values) {
+    this.meridian=values[0]
+    this.rotation.copy(anglesToRotation(this.axes,...values))
+    this.draw()
+  }
+  align(dir,flip=false) {
+    const back=dir.clone().normalize()
+    const far=V([0,0,1]).applyQuaternion(this.rotation.clone().invert())
+    if (flip && back.dot(far)>.999999) back.negate()
+    const up=Math.abs(back.dot(this.axes.y))>.9999 ? this.axes.z.clone().multiplyScalar(-Math.sign(back.dot(this.axes.y))) : this.axes.y
+    if (Math.abs(back.dot(this.axes.y))>.9999) this.meridian=0
+    this.rotation.copy(triad(back,up).rotation)
+    this.pan=point(0,0)
+    this.draw()
+  }
+  preset(key) {
+    if (!this.frame) return
+    this.remember()
+    if (this.mode==='section') this.setMode(this.data.scene.guide?'guide':'tip',false)
+    const a=this.axes
+    const back=V([0,0,1]).applyQuaternion(this.rotation.clone().invert())
+    if (key==='level') return this.setAngles([...this.angles().slice(0,2),0])
+    if (key==='flip') return this.align(back.negate())
+    if (key==='side') {
+      const x=normal(this.frame.axis)
+      let y=a.y.clone().addScaledVector(x,-x.dot(a.y))
+      if (y.lengthSq()<1e-9) y=basis(x)[0]
+      this.rotation.copy(triad(x.clone().cross(y),y).rotation)
+      this.pan=point(0,0)
+      return this.draw()
+    }
+    if (key==='shaft' || key==='tube') {
+      this.perspective=false
+      return this.align(normal(key==='shaft' ? this.frame.axis : this.frame.guideAxis).negate())
+    }
+    const direction={front:a.z,back:a.z.clone().negate(),right:a.x,left:a.x.clone().negate(),
+      up:a.y,down:a.y.clone().negate()}[key]
+    if (direction) this.align(direction)
+  }
+  stopSpin() {
+    cancelAnimationFrame(this.orbit)
+    this.orbit=0
+  }
+  spin() {
+    if (this.orbit) { this.stopSpin();this.draw();return }
+    this.remember()
+    if (['home','section'].includes(this.mode)) this.setMode('eye',false)
+    const base=this.rotation.clone(), start=performance.now()
+    const move=now=>{
+      const fraction=clamp((now-start)/12000,0,1)
+      this.rotation.setFromAxisAngle(V([0,1,0]),fraction*tau).multiply(base)
+      this.orbit=fraction<1?requestAnimationFrame(move):0
+      if (!this.orbit) this.rotation.copy(base)
+      this.draw()
+    }
+    this.orbit=requestAnimationFrame(move)
   }
   sectionBasis() {
     const guide = this.data.scene.guide
@@ -146,16 +279,33 @@ export class View {
     el.addEventListener('contextmenu', e => e.preventDefault())
     el.addEventListener('wheel', e => {
       e.preventDefault()
+      if (!this.wheelTime || performance.now()-this.wheelTime>240 || this.orbit) this.remember()
+      this.wheelTime=performance.now()
       this.magnify(Math.exp(clamp(-e.deltaY*0.0018,-0.65,0.65)),e.offsetX,e.offsetY)
     },{passive:false})
     el.addEventListener('pointerdown', e => {
+      if (!this.data) return
+      if (!map.size) { this.stopSpin();this.dragging=false }
+      this.press=map.size?null:point(e.offsetX,e.offsetY)
       el.setPointerCapture(e.pointerId)
       map.set(e.pointerId,point(e.offsetX,e.offsetY))
     })
-    const end = e => map.delete(e.pointerId)
+    const end = e => {
+      if (e.type==='pointerup' && this.press && map.size===1 && e.button===0 &&
+        Math.hypot(e.offsetX-this.press.x,e.offsetY-this.press.y)<4) {
+        const pick=this.picks?.find(p=>Math.hypot(p.x-e.offsetX,p.y-e.offsetY)<11)
+        if (pick) {
+          this.remember()
+          this.site=pick.index
+          this.setMode('sites',false)
+        }
+      }
+      map.delete(e.pointerId)
+    }
     for (const kind of ['lostpointercapture','pointercancel','pointerup']) el.addEventListener(kind,end)
     el.addEventListener('pointermove', e => {
       if (!map.has(e.pointerId)) return
+      if (!this.dragging) {this.remember();this.dragging=true}
       const before = map.size > 1 ? pair() : map.get(e.pointerId)
       map.set(e.pointerId,point(e.offsetX,e.offsetY))
       const after = map.size > 1 ? pair() : map.get(e.pointerId)
@@ -167,75 +317,25 @@ export class View {
           this.magnify(after.size/before.size,after.x,after.y)
           return
         }
-      } else this.rotate(dx,dy)
+      } else this.rotate(dx*(e.altKey ? .18 : 1),dy*(e.altKey ? .18 : 1))
       this.draw()
     })
-    el.addEventListener('dblclick', () => this.setMode('home'))
+    el.addEventListener('dblclick', e=>{
+      if (!this.data) return
+      const selected=['home','eye'].includes(this.mode) && surfacePoint(this,e.offsetX,e.offsetY)
+      if (!selected) return this.setMode('home')
+      this.remember()
+      this.mode='eye'
+      this.onMode('eye')
+      this.align(selected)
+    })
   }
   projectVector(v) { return v.clone().applyQuaternion(this.rotation) }
   project(v) {
     const p = this.projectVector(v.clone().sub(this.target))
-    return {x:this.w/2 + this.pan.x + p.x*this.scale,
-      y:this.h/2 + this.pan.y - p.y*this.scale, z:p.z}
-  }
-  // A shaded, transparent reference sphere. Rings are actual great or small
-  // circles on its surface. The iris is decorative and strictly optional.
-  body() {
-    const ctx = this.ctx, c = this.project(this.center), r = this.radius*this.scale
-    if (this.mode === 'section' || r > 6000 || r < 0.1) return
-    const halo = gradient(ctx.createRadialGradient(c.x,c.y,r*.8,c.x,c.y,r*1.28),
-      [[0,'#499aab00'],[0.4,'#5be8f316'],[1,'#48cef000']])
-    disc(ctx,c,r*1.28,halo)
-    const base = gradient(ctx.createRadialGradient(c.x-.28*r,c.y-.35*r,.04*r,c.x,c.y,r),
-      [[0,'#7ebac63c'],[.4,'#548e9f4a'],[.73,'#5793ad4d'],[.94,'#92cfe774'],[.99,'#a6dfeb99'],[1,'#d2f9ffce']])
-    disc(ctx,c,r,base,'#cafaffc9',1.35)
-    const axis = normal(this.data.scene.iris ?? [0.55,0.34,0.76])
-    const [a,b] = basis(axis)
-    const shell = (t,phi) => {
-      const v = axis.clone().multiplyScalar(Math.cos(t))
-        .addScaledVector(a,Math.sin(t)*Math.cos(phi))
-        .addScaledVector(b,Math.sin(t)*Math.sin(phi))
-      return this.project(offset(this.center,v,this.radius))
-    }
-    const curve = (n,fn) => {
-      let group = [], front
-      for (let i=0;i<=n;i++) {
-        const p = fn(i/n)
-        if (group.length && (p.z >= c.z)!==front) {
-          line(ctx,group,front?'#c0f4ff3d':'#98c5da16',.72)
-          group = [group.at(-1)]
-        }
-        group.push(p)
-        front = p.z >= c.z
-      }
-      line(ctx,group,front?'#c0f4ff3d':'#98c5da16',.72)
-    }
-    for (let n=1;n<=9;n++) curve(70,s=>shell(n*Math.PI/10,s*tau))
-    for (let n=0;n<18;n++) curve(40,s=>shell(s*Math.PI,n*tau/18))
-    if (this.data.scene.iris) {
-      ctx.save()
-      ctx.globalAlpha = this.projectVector(axis).z > 0 ? 0.94 : 0.28
-      const ring = t => Array.from({length:81},(_,i)=>shell(t,i*tau/80))
-      line(ctx,ring(.43),'#cffbfdb0',1.4,'#0b3949bd')
-      line(ctx,ring(.393),'#9ff6eead',1.5,'#24868ab5')
-      for (let j=0;j<144;j++) {
-        const angle = j*tau/144
-        const end = .385 - .045*(1+Math.sin(33*j))*.5
-        line(ctx,[shell(.18,angle),shell(end,angle+.022*Math.sin(j*5))],
-          j%3===0?'#8ff8ddba':'#105870b0',.9)
-      }
-      line(ctx,ring(.175),'#aaffebad',1.1,'#082338eb')
-      line(ctx,ring(.37),'#b5fff392',.9)
-      ctx.restore()
-    }
-    ctx.save()
-    ctx.lineCap='round'
-    ctx.beginPath()
-    ctx.arc(c.x,c.y,.96*r,3.55,4.4)
-    ctx.strokeStyle = '#daffff52'
-    ctx.lineWidth = .033*r
-    ctx.stroke()
-    ctx.restore()
+    const k=this.scale*(this.distance ? this.distance/Math.max(this.distance*.0001,this.distance-p.z) : 1)
+    return {x:this.w/2 + this.pan.x + p.x*k,
+      y:this.h/2 + this.pan.y - p.y*k, z:p.z}
   }
   // Project the complete cylinder circumference onto the screen. The body and
   // its end caps remain visible when the view points along the cylinder axis.
@@ -246,12 +346,14 @@ export class View {
     const r=Math.max(.72,radius*this.scale), nr=opening*this.scale
     const endSlope = Math.min(1, Math.abs(this.projectVector(axis).z))
     const sleeve = type==='guide'
-    if (this.mode==='section' && sleeve) return this.drawSection(a,b,r,nr)
+    if ((this.mode==='section' || this.cut) && sleeve && distance>.05) return this.drawSection(a,b,r,nr)
     ctx.save()
     ctx.translate(a.x,a.y)
     ctx.rotate(Math.atan2(dy,dx))
+    const fine=type==='fine'
     const fill=gradient(ctx.createLinearGradient(0,-r,0,r),sleeve ?
-      [[0,'#ebfafdd9'],[.18,'#9fcadb8a'],[.5,'#5384a264'],[.78,'#bdd9eb92'],[1,'#7cabbfb6']] :
+      [[0,'#c2fffbe0'],[.15,'#45cfbfce'],[.5,'#158f8987'],[.79,'#7eeddec0'],[1,'#107b7adb']] :
+      fine ? [[0,'#bb6824'],[.26,'#ffd27d'],[.48,'#fff9d1'],[.9,'#c87732'],[1,'#9c4f0e']] :
       [[0,'#656e79'],[.14,'#cadae4'],[.28,'#fff'],[.53,'#afbfc9'],[.75,'#5c727f'],[1,'#dce5ef']])
     const cap = (x,near) => {
       ctx.beginPath()
@@ -349,18 +451,9 @@ export class View {
         ctx.restore()
       }
     }
-    const o=point(55,this.h-113)
     ctx.font='11px system-ui'
     ctx.textAlign='center'
     ctx.textBaseline='middle'
-    for (const [v,color,label] of [[[1,0,0],'#ff9d94','X'],[[0,1,0],'#96f7d1','Y'],[[0,0,1],'#86c4ff','Z']]) {
-      const u=this.projectVector(V(v))
-      const end=point(o.x+u.x*28,o.y-u.y*28)
-      line(ctx,[o,end],color,1.7)
-      disc(ctx,end,2.5,color)
-      ctx.fillStyle=color
-      ctx.fillText(label,o.x+u.x*39,o.y-u.y*39)
-    }
     const step=Math.pow(10,Math.floor(Math.log10(90/this.scale)))
     const unit=step*([5,2,1].find(n=>n*step*this.scale<=90) || 1)
     const right=this.w-23, left=right-unit*this.scale, y=this.h-81
@@ -370,41 +463,118 @@ export class View {
     ctx.fillStyle='#d6eef1'
     ctx.fillText(fmt(unit)+' '+this.data.scene.unit,(left+right)/2,y-13)
   }
-  draw() {
-    const {ctx,w,h} = this
-    for (const c of [ctx,this.ui]) c.clearRect(0,0,w,h)
-    if (!this.data || !this.frame || !w || !h) return
-    const {scene}=this.data, frame=this.frame
-    const focus=this.mode!=='home'
-    const guide=scene.guide
-    if (this.mode==='section') this.sectionBasis()
-    this.target=focus ? V(this.anchor ?? frame.tip) : this.bounds.center
-    const detail = guide?.inner ?? scene.tool.at(-1)?.radius ?? this.radius*.08
-    const span = this.mode==='section' ? 6.8*detail : focus ? 12*detail : 2.82*this.bounds.radius
-    this.scale=Math.min(w*.92,h*.96)*this.zoom/span
-    if (!focus) {
-      // Leave headroom at the entry side of the reference sphere.
-      this.target=offset(this.bounds.center,new Vector3(-.19,.13,0).applyQuaternion(this.rotation.clone().invert()),this.bounds.radius)
+  sites() {
+    const ctx=this.ui
+    this.picks=[]
+    if (this.mode==='section') return
+    this.data.scene.sites.forEach((pos,index)=>{
+      const p=this.project(V(pos))
+      const active=index===this.site || (this.site==null && index===this.frame.site-1)
+      if (p.x<0 || p.x>this.w || p.y<0 || p.y>this.h) return
+      const crowded=this.picks.some(q=>Math.hypot(q.x-p.x,q.y-p.y)<20)
+      this.picks.push({...p,index})
+      if (crowded && !active) return disc(ctx,p,2,'#c2ffef')
+      disc(ctx,p,9,active?'#dbfced':'#0d3f4b','#c2ffef',1.3)
+      ctx.fillStyle=active?'#154c4b':'#e0fff8'
+      ctx.font='bold 10px system-ui'
+      ctx.textBaseline='middle'
+      ctx.textAlign='center'
+      ctx.fillText(String(index+1),p.x,p.y)
+    })
+  }
+  // The software path draws all tools, then the eye, then only the portions
+  // that are in front of the near spherical wall. The port remains open.
+  drawTools(frontOnly=false) {
+    const scene=this.data.scene, frame=this.frame
+    const piece=(start,axis,length,radius,type,inner)=>{
+      if (!frontOnly) return this.tube(start,axis,length,radius,type,inner)
+      const delta=start.clone().sub(this.center)
+      const middle=-delta.dot(axis)
+      const sign=this.projectVector(axis).z
+      const hit=this.radius**2-delta.clone().cross(axis).lengthSq()
+      const edges=[0,length]
+      const split=t=>{if (t>0 && t<length) edges.push(t)}
+      if (hit>=0) {
+        split(middle-Math.sqrt(hit))
+        split(middle+Math.sqrt(hit))
+      }
+      if (sign) split(-this.projectVector(delta).z/sign)
+      edges.sort((a,b)=>a-b)
+      for(let i=1;i<edges.length;i++) {
+        const a=edges[i-1],b=edges[i],p=offset(delta,axis,(a+b)/2)
+        if (b>a && p.length()>=this.radius && this.projectVector(p).z>=0)
+          this.tube(offset(start,axis,a),axis,b-a,radius,type,inner)
+      }
     }
-    this.body()
-    this.drawPath()
-    const tip=V(frame.tip), axis=normal(frame.axis).negate()
-    let pos=tip
-    for (const s of scene.tool) {
-      this.tube(pos,axis,s.length,s.radius,'tool')
+    const axis=normal(frame.axis).negate()
+    let pos=V(frame.tip)
+    for (const [i,s] of scene.tool.entries()) {
+      piece(pos,axis,s.length,s.radius,this.mode!=='section' && i===0?'fine':'tool')
       pos=offset(pos,axis,s.length)
     }
-    if (!scene.tool.length) {
-      line(ctx,[this.project(tip),this.project(offset(tip,axis,this.radius*.24))],'#fff',2)
-    }
-    if (guide && frame.guideAxis) {
+    if (scene.guide && frame.guideAxis) {
       const direction=normal(frame.guideAxis)
-      let base=offset(V(guide.start),direction,guide.offset)
-      for (const segment of guide.sections) {
-        this.tube(base,direction,segment.length,segment.outer,'guide',segment.inner)
+      let base=offset(V(scene.guide.start),direction,scene.guide.offset)
+      for (const segment of scene.guide.sections) {
+        piece(base,direction,segment.length,segment.outer,'guide',segment.inner)
         base=offset(base,direction,segment.length)
       }
     }
+  }
+  draw() {
+    const {ctx,w,h}=this
+    for (const c of [ctx,this.ui]) c.clearRect(0,0,w,h)
+    this.mesh.hidden=!this.data || !this.globe || this.mode==='section'
+    if (!this.data || !this.frame || !w || !h) { this.onDraw?.();return }
+    const {scene}=this.data, frame=this.frame, guide=scene.guide
+    if (this.mode==='section') this.sectionBasis()
+    const detail=guide?.inner ?? scene.tool.at(-1)?.radius ?? this.radius*.08
+    this.target=V(this.anchor ?? frame.tip)
+    let span=12*detail
+    if (this.mode==='section') span=6.8*detail
+    if (this.mode==='eye') {
+      this.target=this.center
+      span=2.6*this.radius
+    } else if (this.mode==='home') {
+      this.target=offset(this.bounds.center,V([-.16,.06,0]).applyQuaternion(this.rotation.clone().invert()),this.bounds.radius)
+      span=2.86*this.bounds.radius
+    } else if ((this.mode==='guide' || this.mode==='pivot') && guide) {
+      this.target=V(guide.start)
+      if (this.mode==='guide' && frame.guideAxis)
+        this.target.addScaledVector(normal(frame.guideAxis),guide.offset+guide.length/2)
+      span=Math.max(guide.length*1.55,4*guide.outer)
+    } else if (this.mode==='sites' && scene.sites.length) {
+      this.target=V(scene.sites[this.site ?? (frame.site||1)-1])
+      span=Math.max(span,.32*this.radius)
+    }
+    this.scale=Math.min(w*.9,h*.96)*this.zoom/span
+    this.distance=this.perspective && !this.mesh.hidden ? Math.max(this.radius*2.8,span*1.9,this.target.distanceTo(this.center)+1.5*this.radius) : 0
+    if (!this.mesh.hidden) {
+      try { this.globe.draw(this) }
+      catch {
+        this.globe?.dispose()
+        this.globe=null
+        this.mesh.hidden=true
+        this.distance=0
+      }
+    }
+    if (this.mesh.hidden) {
+      this.drawTools()
+      if (this.mode!=='section' && this.opacity) {
+        drawEye(this)
+        ctx.save()
+        clipEye(this)
+        this.drawTools(true)
+        ctx.restore()
+      }
+    }
+    if (!scene.tool.length) {
+      const tip=V(frame.tip),axis=normal(frame.axis).negate()
+      line(ctx,[this.project(tip),this.project(offset(tip,axis,this.radius*.24))],'#fff',2)
+    }
+    this.drawPath()
+    this.sites()
     this.annotations()
+    this.onDraw?.()
   }
 }

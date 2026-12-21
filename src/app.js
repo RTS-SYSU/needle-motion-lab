@@ -3,6 +3,7 @@ import {icon} from './icons.js'
 import {translator} from './strings.js'
 import {example,templates} from './templates.js'
 import {View} from './view.js'
+import {navigation} from './navigation.js'
 
 const $ = id => document.getElementById(id)
 const html = (tag, value, style) => {
@@ -16,12 +17,13 @@ function title(el, value) {
   el.setAttribute('aria-label', value)
 }
 const view = new View($('world'),$('overlay'), mode => {
-  for (const key of ['home','focus','section']) $(key).setAttribute('aria-pressed',String(key===mode))
+  for (const key of ['home','focus','section','guideView']) $(key).setAttribute('aria-pressed',String((key==='guideView'?'guide':key)===mode))
   $('orbitHint').textContent = t(mode==='section' ? 'detailHint' :
     window.matchMedia('(pointer:coarse)').matches ? 'touchHint' : 'orbitHint')
 })
 let language = /^zh/i.test(navigator.language) ? 'zh' : 'en'
 let t = translator(language)
+const nav=navigation(view,key=>t(key))
 let files = {}, rows = [], epoch = 0, loading = false, job = null, slot = null
 let stopAt = null
 let result = null, source = 'demo', selected = -1, time = 0, anim = 0, lastTick = 0
@@ -180,6 +182,8 @@ function discard() {
   $('filter').value=''
   $('speed').selectedIndex=2
   view.trail=true
+  view.resetLayers()
+  nav.translate()
   $('trail').setAttribute('aria-pressed','true')
   document.body.classList.remove('expanded')
   $('picker').value=''
@@ -207,7 +211,13 @@ function run() {
     hint(t('cancelled'))
     return
   }
-  if (demo()) { showDemo(); seek(result.start); play(); return }
+  if (demo()) {
+    if (source!=='demo' || !result) showDemo()
+    pause()
+    seek(result.start)
+    play()
+    return
+  }
   if (loading || $('caseSelect').selectedIndex<0 || needed().some(r=>!files[r])) return
   const current = ++epoch
   resetOutput()
@@ -445,7 +455,7 @@ function showDemo() {
 function guide(heading) {
   const box=$('guideText')
   box.replaceChildren()
-  for (const key of ['infoTitle','info','info2','info3','safetyTitle','privacy','offline','inputTitle','filesHelp']) {
+  for (const key of ['infoTitle','info','info2','info3','axesHelp','guideHelp','safetyTitle','privacy','offline','inputTitle','filesHelp']) {
     const el=html(key.endsWith('Title')?'h3':'p',t(key))
     el.id='help-'+key
     box.append(el)
@@ -472,6 +482,7 @@ function guide(heading) {
 function translate() {
   document.documentElement.lang=language
   t=translator(language)
+  nav.translate()
   for (const el of document.querySelectorAll('[data-t]')) el.textContent=t(el.dataset.t)
   for (const el of document.querySelectorAll('[data-title]')) title(el,t(el.dataset.title))
   $('lang').querySelector('span').textContent=language==='zh'?'EN':'中文'
@@ -517,8 +528,9 @@ $('prev').onclick=()=>step(-1)
 $('next').onclick=()=>step(1)
 $('time').oninput=e=>{pause();seek(Number(e.target.value))}
 for (const mode of ['home','focus','section']) $(mode).onclick=()=>view.setMode(mode)
-$('plus').onclick=()=>view.magnify(1.4)
-$('minus').onclick=()=>view.magnify(1/1.4)
+$('guideView').onclick=()=>view.setMode('guide')
+$('plus').onclick=()=>{ view.remember();view.magnify(1.4) }
+$('minus').onclick=()=>{ view.remember();view.magnify(1/1.4) }
 $('trail').onclick=()=>{
   view.trail=!view.trail
   $('trail').setAttribute('aria-pressed',String(view.trail))
@@ -530,14 +542,14 @@ $('templates').onclick=()=>guide('inputTitle')
 $('privacy').onclick=()=>guide('safetyTitle')
 $('close').onclick=()=>$('guide').close()
 document.addEventListener('keydown',e=>{
-  if ($('guide').open) return
+  if ($('guide').open || nav.key(e)) return
   if (e.key==='Escape') document.body.classList.remove('expanded')
   if (e.target!==document.body || !result) return
   if (e.code==='Space') {e.preventDefault();play()}
   if (e.key==='ArrowLeft') step(-1)
   if (e.key==='ArrowRight') step(1)
 })
-document.addEventListener('visibilitychange',()=>{ if(document.hidden) pause() })
+document.addEventListener('visibilitychange',()=>{ if(document.hidden) {pause();view.stopSpin();view.draw()} })
 window.addEventListener('pagehide',()=>{discard()})
 document.addEventListener('dragover',e=>{e.preventDefault();$('choose').classList.add('hover')})
 document.addEventListener('dragleave',()=>$('choose').classList.remove('hover'))
@@ -548,4 +560,3 @@ document.addEventListener('drop',e=>{
 })
 document.querySelector('.offline').hidden=location.protocol==='file:'
 translate()
-showDemo()

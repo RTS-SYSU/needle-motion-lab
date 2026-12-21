@@ -52,14 +52,17 @@
     <section id="output">
       <div class="panel">
         <div id="viewport">
+          <canvas id="mesh" aria-hidden="true" hidden></canvas>
           <canvas id="world" aria-label="3D"></canvas>
           <canvas id="overlay" aria-hidden="true"></canvas>
+          <canvas id="cube" tabindex="0" role="button" data-title="cubeHint"></canvas>
           <div class="viewbar">
             <div class="identity">
               <div class="badge" id="source"></div><strong id="name"></strong>
             </div>
             <div class="views">
               <button id="home" data-title="home"><i data-i="home"></i><span data-t="home"></span></button>
+              <button id="guideView" data-title="guideView"><span data-t="guideView"></span></button>
               <button id="focus" data-title="focus"><i data-i="focus"></i><span data-t="focus"></span></button>
               <button id="section" data-title="section"><i data-i="slice"></i><span data-t="section"></span></button>
             </div>
@@ -80,6 +83,27 @@
           </div>
           <div id="empty" hidden><i data-i="orbit"></i><p></p></div>
         </div>
+        <div class="lens" id="lens">
+          <button id="pose" data-title="poseHelp" aria-expanded="false" aria-controls="cameraPanel"><i data-i="camera"></i><span data-t="pose"></span><small id="degree"></small></button>
+          <button id="spin" data-title="spin" aria-pressed="false"><i data-i="orbit"></i>360°</button>
+          <button id="undo" data-title="undo"><i data-i="undo"></i></button>
+          <span class="separator"></span>
+          <div id="shell"><button id="toggleEye" data-title="toggleEye"><i data-i="eye"></i></button>
+            <label for="opacity" data-t="opacity"></label>
+            <input id="opacity" type="range" step="1" min="0" max="100" value="28" data-title="opacity">
+            <output for="opacity" id="alphaText">28%</output>
+          </div>
+        </div>
+        <section id="cameraPanel" hidden>
+          <div class="row"><strong data-t="cameraTitle"></strong><button id="hideCamera" data-title="close"><i data-i="close"></i></button></div>
+          <div class="targets" id="centres"></div>
+          <div class="row"><small data-t="directions"></small><button id="centerView" data-t="recenter"></button></div>
+          <div class="directions" id="directions"></div>
+          <div id="angles"></div>
+          <div class="targets" id="projection"></div>
+          <div id="layers"></div>
+          <div class="row" id="bookmarks"><button id="save" data-t="save"></button><div id="recall"></div></div>
+        </section>
         <div id="chapters" hidden></div>
         <div class="playback">
           <button id="prev" data-title="prev"><i data-i="prev"></i></button>

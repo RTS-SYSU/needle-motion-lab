@@ -50,7 +50,18 @@ export function normalize(raw) {
   const scene = {
     center:vector(source.center,'scene center'), radius:positive(source.radius,'scene radius'),
     unit:text(source.unit ?? 'u', 10), iris:source.iris ? unit(source.iris, 'iris axis') : null,
-    gapLabel:text(source.gapLabel, 24), tool:[], guide:null,
+    gapLabel:text(source.gapLabel, 24), tool:[], guide:null, aperture:null, sites:[],
+  }
+  // A port is fixed on the sphere even when the instrument and guide tilt.
+  if (source.aperture != null) {
+    const port=object(source.aperture,'port')
+    const radius=positive(port.radius,'port radius')
+    requireValue(radius < scene.radius,'port radius')
+    scene.aperture = {axis:unit(port.axis,'port direction'),radius}
+  }
+  if (source.sites != null) {
+    requireValue(Array.isArray(source.sites) && source.sites.length<=100,'site count')
+    scene.sites=source.sites.map(p=>vector(p,'site'))
   }
   if (source.guide != null) {
     const g = source.guide
@@ -89,6 +100,10 @@ export function normalize(raw) {
       time, tip:vector(f.tip,'tip'), axis:unit(f.axis,'axis'),
       guideAxis:f.guideAxis === null ? null : f.guideAxis != null ? unit(f.guideAxis,'guide axis') : scene.guide?.axis,
       phase:text(f.phase, 70), gap:f.gap == null ? null : number(f.gap,'gap')
+    }
+    if (f.site != null) {
+      requireValue(Number.isInteger(f.site) && f.site>=1 && f.site<=scene.sites.length,'site index')
+      frame.site=f.site
     }
     return frame
   })
@@ -139,6 +154,6 @@ export function sample(frames, time) {
     const u = mix(v,w), n = Math.hypot(...u)
     return n < 1e-8 ? v : u.map(x => x / n)
   }
-  return {time, phase:a.phase, gap:null, interpolated:true,
+  return {time, phase:a.phase, site:a.site, gap:null, interpolated:true,
     tip:mix(a.tip,b.tip), axis:direction(a.axis,b.axis), guideAxis:direction(a.guideAxis,b.guideAxis)}
 }

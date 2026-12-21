@@ -248,3 +248,79 @@ body.expanded{overflow:hidden}
   #outcome{max-width:64%}
   .values b{font-size:13px}
 }
+
+/* Camera controls stay outside the motion scrubber. Compact layouts keep
+   transparency one gesture away and put precision controls below the view. */
+.panel{position:relative;container-type:inline-size}
+#mesh{pointer-events:none}
+#cube{width:87px;height:87px;inset:auto auto 65px 10px;cursor:grab}
+#cube:active{cursor:grabbing}
+#viewport{height:clamp(410px,56vh,765px)}
+#lens{display:flex;gap:6px;align-items:center;padding:8px 15px;color:#d0e6e8;background:#0b2430;min-height:49px;border-top:1px solid #ffffff0e;font-size:13px}
+#lens button,#cameraPanel button{padding:7px 10px;white-space:nowrap}
+#lens button:hover:not(:disabled),#cameraPanel button:hover:not(:disabled){background:#fff2;color:#fff}
+#lens button[aria-expanded=true],#spin[aria-pressed=true],#cameraPanel button[aria-pressed=true]{background:#1b535d;color:#acffec}
+#degree,#alphaText{font-size:12px;white-space:nowrap;color:#a4c6cf;font-variant-numeric:tabular-nums}
+#alphaText{min-width:35px;text-align:right}
+#lens .separator{flex:1}
+#shell{display:flex;align-items:center;gap:6px;white-space:nowrap}
+#shell button{padding:7px;color:#80ebd8}
+#shell button[aria-pressed=false]{color:#a0b7c2}
+#opacity,#angles input[type=range]{accent-color:#65e0c5;min-width:0;margin:0;cursor:ew-resize}
+#opacity{width:clamp(60px,12cqw,160px);margin-left:3px}
+#cameraPanel{position:absolute;z-index:2;left:11px;top:67px;width:306px;max-height:calc(clamp(410px,56vh,765px) - 78px);padding:12px 14px 14px;overflow:auto;overscroll-behavior:contain;color:#def3f3;background:#0c2637fa;box-shadow:0 8px 22px #04182660;border:1px solid #c8e9f333;border-radius:14px;font-size:12px;scrollbar-width:thin}
+#cameraPanel .row{font-size:13px;min-height:29px}
+#cameraPanel .row button{color:#91e2d6;font-size:12px;padding:4px 6px}
+#cameraPanel small{font-size:13px;font-weight:600}
+#cameraPanel button{font-size:12px;min-height:27px;padding:5px;border-radius:6px}
+#cameraPanel .targets,#directions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px;background:#061a28a6;border-radius:9px;padding:3px;margin:4px 0 9px}
+#cameraPanel #projection{grid-template-columns:repeat(4,minmax(0,1fr));margin-top:10px}
+#angles>div{display:grid;grid-template-columns:60px minmax(34px,1fr) 58px 5px;align-items:center;gap:5px;padding:2px 0;font-variant-numeric:tabular-nums}
+#angles input[type=number]{appearance:textfield;cursor:text;border:1px solid #88b9c438;color:white;padding:4px;border-radius:6px;background:#214356;min-width:0;text-align:right}
+#angles input[type=number]::-webkit-inner-spin-button{appearance:none}
+#layers{display:flex;align-items:center;gap:8px;justify-content:space-between;flex-wrap:wrap;padding:5px 0}
+#layers label{display:flex;align-items:center;gap:4px;cursor:pointer}
+#layers input{margin:0;accent-color:#78ead9}
+#bookmarks{margin-top:9px;border-top:1px solid #ffffff20;padding-top:9px}
+#recall{display:flex;gap:7px}
+#recall span{border-radius:7px;background:#203e51}
+#recall button{min-width:25px}
+.expanded #cameraPanel{max-height:calc(100dvh - 255px)}
+.expanded .playback{background:white}
+.expanded #lens,.expanded #chapters,.expanded .playback{flex-shrink:0}
+@container (max-width:740px){
+  #lens{gap:1px;padding:7px 9px;font-size:12px}
+  #lens button{padding:7px;gap:4px}
+  #cube{width:70px;height:70px;bottom:63px;left:8px}
+  #degree,.hint{display:none}
+  .views button{padding:7px 8px}
+  #viewport{height:clamp(348px,50vh,510px)}
+}
+@container (max-width:570px){
+  .views button i,#pose i,#spin i,.identity strong{display:none}
+  .views button{font-size:12px;padding:7px 6px}
+  .views{gap:0}
+  .viewbar{left:10px;right:10px;top:10px;gap:4px}
+  #lens{min-height:43px;padding:5px 8px}
+  #lens button{padding:6px}
+  #shell{gap:3px}
+  #cube{width:63px;height:63px;bottom:55px;left:6px}
+  #cameraPanel{position:relative;inset:auto;border:0;border-radius:0;width:100%;max-height:none;box-shadow:none}
+  .expanded #cameraPanel{position:absolute;left:6px;bottom:143px;width:min(294px,96%);max-height:calc(100dvh - 206px);border-radius:12px}
+  #angles>div{grid-template-columns:58px minmax(34px,1fr) 58px 5px}
+  #viewport{height:clamp(336px,49vh,480px)}
+  .readouts span{min-width:0}
+}
+@container (max-width:350px){
+  #shell button{display:none}
+  #opacity{width:56px}
+  #alphaText{min-width:28px;font-size:11px}
+  .viewbar{left:6px;right:6px}
+  .views button{font-size:11px;padding:7px 5px}
+  #lens button{padding:5px}
+}
+@media(max-height:540px){
+  .expanded #cameraPanel{top:5px;bottom:auto;max-height:calc(100dvh - 138px)}
+  .expanded .strip,.expanded #cube{display:none}
+  .expanded .tools{top:auto;bottom:6px;transform:none;display:flex;right:10px}
+}

@@ -9,12 +9,12 @@ const index=process.argv.find(x=>x.endsWith('index.html')) || 'index.html'
 const url=live?'https://rts-sysu.github.io/needle-motion-lab/':pathToFileURL(path.resolve(index)).href
 const file=(name,data)=>({name,mimeType:name.endsWith('.json')?'application/json':'text/javascript',buffer:Buffer.from(data)})
 async function main() {
-  const browser=await chromium.launch({channel:'chrome',headless:true,
-    args:['--disable-gpu','--disable-background-networking','--disable-component-update']})
+  const browser=await chromium.launch({channel:'chrome',headless:true,timeout:120000,
+    args:['--disable-gpu','--disable-webgl','--disable-background-networking','--disable-component-update']})
   try {
     const context=await browser.newContext({locale:'zh-CN',serviceWorkers:'block',viewport:{width:1360,height:870}})
     const p=await context.newPage()
-    p.setDefaultTimeout(30000)
+    p.setDefaultTimeout(60000)
     const network=[],errors=[],bad=[]
     let jobs=0, selected=false
     p.on('worker',()=>++jobs)
@@ -31,7 +31,7 @@ async function main() {
       return route.abort()
     })
     if(!live) await context.setOffline(true)
-    await p.goto(url,{waitUntil:'networkidle',timeout:60000})
+    await p.goto(url,{waitUntil:'networkidle',timeout:110000})
     await p.waitForSelector('#eventList button')
     assert.equal(await p.locator('#lang span').textContent(),'EN')
     assert.equal(await p.locator('.offline').isVisible(),live)

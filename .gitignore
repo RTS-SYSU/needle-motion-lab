@@ -27,9 +27,16 @@
 !/src/support.js
 !/src/templates.js
 !/src/view.js
+!/src/globe.js
+!/src/surface.js
+!/src/camera.js
+!/src/navigation.js
 !/src/worker.js
 !/tests/
 /tests/*
 !/tests/browser.cjs
 !/tests/contract.test.cjs
 !/tests/worker.cjs
+!/tests/guide.test.cjs
+!/tests/camera.test.cjs
+!/tests/viewport.cjs

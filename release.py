@@ -13,7 +13,9 @@ FILES = STATIC | {OFFLINE, '.gitignore', '.nojekyll', 'package.json', 'package-l
                   'package.py', 'release.py', 'build.cjs', 'src/app.js', 'src/format.js',
                   'src/icons.js', 'src/session.js', 'src/strings.js', 'src/support.js',
                   'src/templates.js', 'src/view.js', 'src/worker.js', 'tests/browser.cjs',
-                  'tests/contract.test.cjs', 'tests/worker.cjs'}
+                  'src/globe.js', 'src/surface.js', 'src/camera.js', 'src/navigation.js',
+                  'tests/contract.test.cjs', 'tests/worker.cjs', 'tests/guide.test.cjs',
+                  'tests/camera.test.cjs', 'tests/viewport.cjs'}
 TEMPLATES = {'case.json', 'insertion.js', 'withdrawal.js', 'kinematics.js'}
 
 

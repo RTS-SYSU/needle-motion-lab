@@ -1,5 +1,9 @@
 // All icon paths are static. Imported text never becomes markup.
 const paths = {
+  camera:'m12 2 9 5v10l-9 5-9-5V7z M3 7l9 5 9-5 M12 12v10 M7.5 4.5l9 5v4',
+  eye:'M2 12q10-16 20 0-10 16-20 0 M9 12a3 3 0 1 1 6 0 3 3 0 1 1-6 0',
+  undo:'M9 5 3 11l6 6 M4 11h10q7 0 7 8',
+  tune:'M3 7h4m5 0h9M3 17h10m5 0h3M7 7a2.5 2.5 0 1 0 5 0 2.5 2.5 0 1 0-5 0M13 17a2.5 2.5 0 1 0 5 0 2.5 2.5 0 1 0-5 0',
   folder:'M3 19V5h7l2 3h9v11z M12 11v6 M9 14h6',
   clear:'M3 6h18 M9 6V3h6v3 M5 6l1 15h12l1-15 M10 10v7 M14 10v7',
   lock:'M5 10h14v11H5z M8 10V7a4 4 0 1 1 8 0v3 M12 14v3',

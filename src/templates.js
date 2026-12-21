@@ -4,26 +4,43 @@ export const example = {
   label: 'Illustration',
   scene:{
     unit:'u', center:[0,0,0], radius:1,
-    iris:[0.68,0.05,0.73],
-    guide:{start:[-0.934,0.85,0.432],axis:[0.7,-0.64,-0.32],inner:0.065,outer:0.117,length:0.49},
-    tool:[{length:0.64,radius:0.025},{length:1.56,radius:0.051}],
+    iris:[0.63,0.13,0.77],
+    aperture:{axis:[-0.8,0.48,0.36],radius:0.098},
+    guide:{
+      start:[-0.8,0.48,0.36],axis:[0.8,-0.48,-0.36],offset:-0.22,
+      inner:0.054,outer:0.141,length:0.485,
+      sections:[
+        {length:0.045,outer:0.124},
+        {length:0.064,outer:0.101},
+        {length:0.026,outer:0.141},
+        {length:0.35,outer:0.074}
+      ]
+    },
+    tool:[{length:0.9,radius:0.021},{length:1.36,radius:0.039}],
   },
+  // The two directions are independent fields in every recorded pose. Here
+  // both turn about the opening, which stays fixed on the sphere.
   frames:[
-    {time:0,tip:[-1.12,1.02,0.52],axis:[0.70,-0.64,-0.32]},
-    {time:1,tip:[-0.78,0.71,0.36],axis:[0.70,-0.64,-0.32]},
-    {time:2.6,tip:[-0.24,0.22,0.11],axis:[0.70,-0.64,-0.32]},
-    {time:4,tip:[0.21,-0.19,-0.09],axis:[0.70,-0.64,-0.32]},
-    {time:5,tip:[0.11,-0.46,0.11],axis:[0.61,-0.77,-0.19]},
-    {time:6,tip:[-0.13,-0.3,0.33],axis:[0.57,-0.82,-0.07]},
-    {time:7,tip:[-0.25,0.06,0.28],axis:[0.65,-0.75,-0.14]},
-    {time:8.5,tip:[-0.76,0.69,0.35],axis:[0.70,-0.64,-0.32]},
-    {time:9.5,tip:[-1.12,1.02,0.52],axis:[0.70,-0.64,-0.32]}
+    {time:0,tip:[-1.048,0.6288,0.4716],axis:[0.8,-0.48,-0.36],guideAxis:[0.8,-0.48,-0.36]},
+    {time:1,tip:[-0.724,0.4344,0.3258],axis:[0.8,-0.48,-0.36],guideAxis:[0.8,-0.48,-0.36]},
+    {time:2.6,tip:[-0.2384,0.14304,0.10728],axis:[0.8,-0.48,-0.36],guideAxis:[0.8,-0.48,-0.36]},
+    {time:4,tip:[0.21,-0.126,-0.0945],axis:[0.8,-0.48,-0.36],guideAxis:[0.8,-0.48,-0.36]},
+    {time:5,tip:[-0.09,-0.46,-0.0940993834],
+      axis:[0.5623762376,-0.7445544554,-0.3596826799],guideAxis:[0.5623762376,-0.7445544554,-0.3596826799]},
+    {time:6,tip:[-0.342,-0.583,-0.1441559778],
+      axis:[0.3627722772,-0.841980198,-0.3993314676],guideAxis:[0.3627722772,-0.841980198,-0.3993314676]},
+    {time:7,tip:[-0.03,-0.29,-0.2788319419],
+      axis:[0.6099009901,-0.6099009901,-0.5060054985],guideAxis:[0.6099009901,-0.6099009901,-0.5060054985]},
+    {time:8.5,tip:[-0.7310811881,0.4110811881,0.3028213787],
+      axis:[0.6099009901,-0.6099009901,-0.5060054985],guideAxis:[0.6099009901,-0.6099009901,-0.5060054985]},
+    {time:9.5,tip:[-0.9890693069,0.6690693069,0.5168617045],
+      axis:[0.6099009901,-0.6099009901,-0.5060054985],guideAxis:[0.6099009901,-0.6099009901,-0.5060054985]}
   ],
   events:[
-    {time:4,point:[0.21,-0.19,-0.09],title:'First marker',level:'info',
+    {time:4,point:[0.21,-0.126,-0.0945],title:'First marker',level:'info',
       detail:'Select a marker to seek to the supplied time. These values are illustrative.',
       requested:'x = 0.25 u',actual:'x = 0.21 u'},
-    {time:5,point:[0.11,-0.46,0.11],title:'Second marker',level:'notice',
+    {time:5,point:[-0.09,-0.46,-0.0940993834],title:'Second marker',level:'notice',
       detail:'The marker is supplied with the file. The viewer does not infer a collision.',
       requested:'y = −0.40 u',actual:'y = −0.46 u'}
   ]
@@ -38,8 +55,8 @@ export const templates = {
     '    return {scene:data.scene, initial:{time:data.frames[0].time, q:[0]}}',
     '  },',
     '  pose(q, {data}) {',
-    '    const {tip, axis} = data.frames[q[0]]',
-    '    return {tip, axis}',
+    '    const {tip, axis, guideAxis} = data.frames[q[0]]',
+    '    return {tip, axis, guideAxis}',
     '  }',
     '}'
   ].join('\n'),
