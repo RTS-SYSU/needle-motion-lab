@@ -44,6 +44,20 @@ export function readCases(raw) {
     return {search:(label+' '+id).toLowerCase(),name:[label,id.slice(0,12)].filter(Boolean).join(' · ') || '#' + (index+1), playable:Array.isArray(row.frames) && !!row.scene}
   })
 }
+// Optional explanations contain plain text only. A reading can link to an
+// existing sample, never add a time, an event or a command to the recording.
+function readExplanation(value, frames) {
+  if (value==null) return null
+  object(value,'case explanation')
+  const copy=lang=>{
+    const page=object(value[lang],'explanation language')
+    return {title:text(page.title,160),summary:text(page.summary,600),why:text(page.why,1200)}
+  }
+  const sample=value.sample
+  if (sample!=null) requireValue(frames.some(f=>f.time===sample),'inspection sample')
+  return {zh:copy('zh'),en:copy('en'),sample}
+}
+
 export function normalize(raw) {
   const result = object(raw, 'result')
   const source = object(result.scene, 'scene')
@@ -72,6 +86,7 @@ export function normalize(raw) {
       sections:[]
     }
     requireValue(g.inner < g.outer, 'guide radii')
+    if (g.axisLimit != null) scene.guide.axisLimit = positive(g.axisLimit, 'axis distance limit')
     const sections = g.sections ?? [g]
     requireValue(Array.isArray(sections) && sections.length && sections.length <= 24, 'guide sections')
     scene.guide.sections=sections.map(s => {
@@ -105,6 +120,13 @@ export function normalize(raw) {
       requireValue(Number.isInteger(f.site) && f.site>=1 && f.site<=scene.sites.length,'site index')
       frame.site=f.site
     }
+    if (f.axisPeak===true && scene.guide?.axisLimit) frame.axisPeak=true
+    if (scene.guide?.axisLimit && f.turn!=null) {
+      requireValue(Array.isArray(f.turn) && f.turn.length===2,'turn window')
+      const [a,b]=f.turn.map(n=>number(n,'turn time'))
+      requireValue(a>=result.frames[0].time && a<=time && time<=b && b>a && b<=result.frames.at(-1)?.time,'turn window')
+      frame.turn=[a,b]
+    }
     return frame
   })
   const start = frames[0].time, end = frames.at(-1).time
@@ -114,10 +136,14 @@ export function normalize(raw) {
     object(item, 'event')
     const time = number(item.time, 'event time')
     requireValue(time >= start && time <= end, 'event timestamp outside motion')
+    const alt=item.translation
     return {
       time, point:item.point == null ? null : vector(item.point,'event point'),
       title:text(item.title || item.code || 'Event', 100), code:text(item.code, 70),
+      translation:['zh','en'].includes(alt?.language) ?
+        {language:alt.language,title:text(alt.title,100),detail:text(alt.detail,900)} : null,
       view:['home','focus','section'].includes(item.view) ? item.view : null,
+      axisCheck:item.axisCheck===true && Boolean(scene.guide?.axisLimit),
       detail:text(item.detail, 900), requested:text(item.requested, 150), actual:text(item.actual, 150),
       level:['alert','notice','info'].includes(item.level) ? item.level : 'notice',
     }
@@ -129,8 +155,18 @@ export function normalize(raw) {
     requireValue(time >= start && time <= end, 'chapter time')
     return {time,name:text(c.name,60)}
   })
-  return {scene, frames, events, chapters:labels, start, end, status:text(result.status, 200), note:text(result.note, 650),
+  return {scene, frames, events, chapters:labels, start, end, reading:readExplanation(result.reading,frames),
+    status:text(result.status, 200), note:text(result.note, 650),
     evidence:text(result.evidence, 350), comparison:text(result.comparison,350)}
+}
+
+// A display measurement on the infinite line through a normalized pose.
+// A positive projection is ahead of the tip. It is not a contact point.
+export function axisDistance(guide, frame) {
+  const {tip,axis}=frame
+  const ahead=axis.reduce((s,v,i)=>s+v*(guide.start[i]-tip[i]),0)
+  const foot=tip.map((v,i)=>v+ahead*axis[i])
+  return {foot,ahead,value:Math.hypot(...foot.map((v,i)=>v-guide.start[i]))}
 }
 
 // Step controls and event jumps always select supplied samples when available.

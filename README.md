@@ -14,6 +14,10 @@ Inspect a 3D trajectory, switch between a full view and a projected profile, or 
 
 ## Cases
 
+Choose or drop a single recording JSON containing a scene and frames. The first row opens immediately. Select a different row to update the scene and **Case guide** together. This preview runs no scripts. For a source file that needs a reader, select its matching local scripts, choose **Replay recording** and press **Run case**.
+
+The guide appears above the scene. Choose **Show details** and select a time. Each event button opens the corresponding finding even when two events share a time. A separate inspection sample or peak is a navigation aid and adds no event. Without an authored guide the viewer quotes the first alert or observation and the file's own readings. It does not infer a cause. The guide works offline without a model connection. Clear the page to discard the current result.
+
 **Cases** opens the built-in example and lists rows from a selected file. Search by name or identifier. Choose a row to replay it when its inputs are ready. The downloadable app and website use the same empty library. Selecting a file only changes the current tab.
 
 ## Ask about a case
@@ -31,6 +35,10 @@ Select a case and run it, or replay a recording, then choose an event. Enter a q
 The page keeps **Details**, **Values**, **Outcome**, **Locate** and **Replay lead-in** independent of the model. An instantaneous event has no prior motion. A multi-case input offers **Examples** and explicit **Run** actions. These controls work without a key, including in the offline ZIP. That ZIP omits the network worker. Model responses are untrusted plain text. They cannot run commands, select files or move the playback cursor. Check any proposed explanation against the original evidence. A template marker is only an illustration.
 
 ## Inspect the eye, needle and guide
+
+For recordings that provide a pivot distance, **Profile** shows the fixed pivot and the perpendicular to the tool axis. The dashed line may extend ahead of the tip. The cyan tick is the supplied limit. The radial gap is a separate quantity. A negative gap describes geometric overlap. The drawing does not calculate forces.
+
+**Observed peak** selects a sample supplied by the script. **Replay turn at ½×** plays the whole recorded turn, including the motion after the observation. The small graph plots the offset at supplied samples against time. Its horizontal line marks the limit. The cursor and current readings follow playback. The event card retains the original observation. **Back to event** restores that instant.
 
 In the illustration the entry is on the front half of the eye, outside the iris. To inspect the mounting, select the 4 s marker and choose **View → Pivot → Right → Parallel**. Reduce transparency to see the shell. The centre of the hub base is at the opening and the narrow tube extends into the sphere. Advance to 5 s and 6 s to check that the junction stays in place. The flat base can tilt relative to the curved shell. The viewer does not simulate tissue deformation. All illustration dimensions and positions are invented. Imported scenes keep their supplied geometry.
 
@@ -88,6 +96,14 @@ This minimal example is also valid as a standalone JSON file.
 Vectors contain three finite numbers. All distances share the declared scene unit. The reference sphere uses center and radius. An optional iris direction places a decorative iris and pupil. The optional aperture object supplies an outward axis and a positive radius smaller than the eye radius. Its circular rim stays fixed in the sphere frame. An optional sites array holds up to 100 world positions. Samples may reference them with a one-based site number. The optional tool array lists cylinders from the tip toward the base, each with length and radius. If omitted the direction line is symbolic. The optional guide has start, axis, inner and outer radii, length and an optional signed offset along the current axis from start. Optional sections list consecutive lengths and outer radii, with an optional inner radius per section. Lengths sum to the total. The guide starts at the fixed reference point start plus offset along its current direction. Supply guideAxis in each pose to turn it about start. Omitting guideAxis uses the fixed scene guide axis. An explicit null hides an unknown guide. The renderer never derives guide motion from the needle. The illustration supplies both directions as invented values in its rows. Independent directions are supported. A gap is displayed only at a supplied sample, in the declared unit. The software and profile views give thin strokes a minimum screen width. The WebGL meshes use the supplied radii.
 
 Frames may include a phase label. Chapters contain time and name and can share timestamps. Events contain time and may include code, title, detail, point, requested, actual and level ("info", "notice" or "alert"). An optional event view ("home", "focus" or "section") chooses the camera when an event is selected. Use strings including units for requested and actual. Include a frame at the event time for exact inspection. Between samples the display interpolates position and direction and marks the tip value with ≈. Markers, status and evidence are supplied by the case or scripts. The viewer does not detect collisions or check proofs.
+
+### Optional case guide
+
+Supply a `reading` object on each recording or returned result. Its `zh` and `en` entries each contain plain text `title`, `summary` and optional `why` fields, limited to 160, 600 and 1,200 characters. An optional `reading.sample` in seconds must match a frame time exactly. An event can include an alternate `translation` with `language` (`zh` or `en`), `title` and `detail`. The viewer uses the chosen language at import and on subsequent switches. Neither the guide nor these free-text fields are included in automatic model context. A guide supplied by a file is a display annotation. It cannot load another file or authenticate evidence.
+
+### Optional profile measurements
+
+Set `scene.guide.axisLimit` to a positive distance in scene units when `guide.start` is the fixed pivot. Use `axisCheck: true` and `view: "section"` on a distance event. Its requested and actual fields then describe the limit and observed offset. A pose can include `axisPeak: true` at the observed maximum. An event or peak pose can supply `turn: [start, end]` in seconds within the recording. The interval must contain that sample. Keep the supplied material point, if any, independent of the axis projection. These optional fields change only the display. The recording or script determines engagement, observations and peak times.
 
 ### Limits
 

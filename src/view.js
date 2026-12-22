@@ -3,6 +3,7 @@ import {Vector3, Quaternion, Matrix4} from 'three'
 import {Globe} from './globe.js'
 import {drawEye,clipEye} from './surface.js'
 import {reference,triad,surfacePoint,anglesToRotation,rotationToAngles} from './camera.js'
+import {axisDistance} from './format.js'
 
 // A single camera drives WebGL, the analytical profile and the fallback.
 // Pose imports own the motion. Camera operations never update motion time.
@@ -39,7 +40,8 @@ function line(ctx, pts, color, width = 1, fill = null) {
 }
 function point(x,y) { return {x,y} }
 export class View {
-  constructor(canvas, hud, onMode) {
+  constructor(canvas, hud, onMode, translate=key=>key) {
+    this.translate=translate
     this.mesh = document.getElementById('mesh')
     try { this.globe = new Globe(this.mesh) } catch { this.globe=null }
     this.mesh.addEventListener('webglcontextlost',e=>{
@@ -100,6 +102,7 @@ export class View {
     this.picks=[]
     this.site=null
     this.highlight=null
+    this.probe=null
     this.meridian=0
     if (!data && this.globe) this.globe.clear()
     this.data = data
@@ -134,9 +137,11 @@ export class View {
   update(frame,event) {
     this.frame=frame
     this.event=event
-    if (event?.point) {
-      this.highlight=event.point
-      if (this.mode==='focus' || this.mode==='section') this.anchor=event.point
+    if (event || frame.axisPeak) {
+      const {guide}=this.data.scene
+      this.probe=event?.axisCheck || (!event && frame.axisPeak) ? axisDistance(guide,frame) : null
+      this.highlight=this.probe?.foot ?? event?.point ?? null
+      if (this.mode==='focus' || this.mode==='section') this.anchor=this.highlight
     }
     this.draw()
   }
@@ -247,8 +252,11 @@ export class View {
   }
   sectionBasis() {
     const guide = this.data.scene.guide
-    const x = normal(this.frame.guideAxis ?? this.frame.axis)
-    let y = this.anchor && guide ? V(this.anchor).sub(V(guide.start)) : normal(this.frame.axis)
+    // For a distance measurement the screen must contain the entire
+    // perpendicular. A view aligned only to the guide can hide that offset.
+    const x = normal(this.probe ? this.frame.axis : this.frame.guideAxis ?? this.frame.axis)
+    let y = this.probe ? V(this.frame.tip).sub(V(guide.start)) :
+      this.anchor && guide ? V(this.anchor).sub(V(guide.start)) : normal(this.frame.axis)
     y.addScaledVector(x, -x.dot(y))
     if (y.lengthSq() < 1e-10) y = basis(x)[0]
     y.normalize()
@@ -412,11 +420,62 @@ export class View {
     ctx.setLineDash([])
     line(ctx,before,'#50ffda',2)
   }
+  drawDistance() {
+    const {guide,unit}=this.data.scene, ctx=this.ui
+    const {foot,ahead,value}=axisDistance(guide,this.frame)
+    const p=this.project(V(guide.start)), q=this.project(V(foot))
+    const section=this.mode==='section'
+    const color='#ffbd70', base='#70f5ee'
+    ctx.save()
+    if (section) {
+      ctx.setLineDash([6,4])
+      line(ctx,[point(0,q.y),point(this.w,q.y)],'#572f12c9',2.4)
+      line(ctx,[point(0,q.y),point(this.w,q.y)],color,1.2)
+      ctx.setLineDash([])
+      const limit=p.y-guide.axisLimit*this.scale
+      line(ctx,[point(p.x-15,limit),point(p.x+15,limit)],'#102c3b',4)
+      line(ctx,[point(p.x-15,limit),point(p.x+15,limit)],base,1.8)
+    }
+    line(ctx,[p,q],'#102c3b',6)
+    line(ctx,[p,q],color,3)
+    disc(ctx,p,5,base,'#0d3342',2)
+    disc(ctx,q,4,color,'#49270b',1.5)
+    if (section && p.x>=0 && p.x<=this.w && q.y<this.h && p.y>0) {
+      const tag=(x,y,label,ink)=>{
+        ctx.font='600 12px system-ui,sans-serif'
+        ctx.textAlign='center'
+        ctx.textBaseline='middle'
+        const w=Math.min(this.w*.46,ctx.measureText(label).width+18)
+        x=clamp(x,w/2+6,this.w-w/2-6)
+        ctx.beginPath()
+        ctx.roundRect(x-w/2,y-12,w,24,6)
+        ctx.fillStyle='#0a2333f5'
+        ctx.fill()
+        ctx.strokeStyle=ink
+        ctx.lineWidth=1
+        ctx.stroke()
+        ctx.fillStyle=ink
+        ctx.fillText(label,x,y,w-12)
+      }
+      const x=p.x>this.w*.59?p.x-74:p.x+74
+      const axis=this.translate(ahead>0?'extendedAxis':'needleAxis')
+      const y=Math.max(92,q.y-38)
+      line(ctx,[q,point(x,y)],color,1.5)
+      tag(x,y,axis,color)
+      line(ctx,[p,point(x,p.y+39)],base,1.5)
+      tag(x,p.y+39,this.translate('fixedPivot'),base)
+      const label=(this.frame.interpolated?'≈ ':'')+Number(value.toFixed(3))+' '+unit
+      tag(p.x>this.w*.35?p.x-77:p.x+77,(p.y+q.y)/2,label,'#fff')
+    }
+    ctx.restore()
+  }
   annotations() {
     const ctx=this.ui, p=this.project(V(this.frame.tip))
     disc(ctx,p,6,'#5ffffc35','#79ffeaac')
     disc(ctx,p,2.8,'#91fff1')
-    if (this.event?.point) {
+    const measuring=this.probe && (this.mode==='section' || this.mode==='focus' || this.event?.axisCheck)
+    if (measuring) this.drawDistance()
+    else if (this.event?.point) {
       const spot=this.project(V(this.event.point))
       const color=this.event.level==='info'?'#8df9f1':'#ffb55d'
       disc(ctx,spot,12,color+'2a',color,1.6)
@@ -426,7 +485,7 @@ export class View {
         line(ctx,[point(spot.x,spot.y+s*14),point(spot.x,spot.y+s*20)],color,1.5)
       }
     }
-    if (this.event?.point && this.event.level==='alert') {
+    if (!measuring && this.event?.point && this.event.level==='alert') {
       const p=this.project(V(this.event.point))
       if (p.x>0 && p.x<this.w && p.y>0 && p.y<this.h) {
         const label=this.event.title
@@ -532,6 +591,14 @@ export class View {
     this.target=V(this.anchor ?? frame.tip)
     let span=12*detail
     if (this.mode==='section') span=6.8*detail
+    if (this.probe && this.mode==='section') {
+      // Keep a fixed field of view across the lead-in. Show the tip as
+      // well when the perpendicular lands on its forward extension.
+      const ahead=Math.max(0,this.probe.ahead)
+      this.target=V(guide.start).addScaledVector(normal(frame.axis),-.44*ahead)
+      this.target.lerp(V(this.probe.foot).addScaledVector(normal(frame.axis),-.44*ahead),.5)
+      span=Math.max(5.4*detail,4.8*this.probe.value,1.55*ahead)
+    }
     if (this.mode==='eye') {
       this.target=this.center
       span=2.6*this.radius
@@ -572,7 +639,10 @@ export class View {
       const tip=V(frame.tip),axis=normal(frame.axis).negate()
       line(ctx,[this.project(tip),this.project(offset(tip,axis,this.radius*.24))],'#fff',2)
     }
+    ctx.save()
+    if (this.mode==='section' && this.probe) ctx.globalAlpha=.24
     this.drawPath()
+    ctx.restore()
     this.sites()
     this.annotations()
     this.onDraw?.()

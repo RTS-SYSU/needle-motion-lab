@@ -55,6 +55,15 @@
       <p class="safety" data-t="safety"></p>
     </aside>
     <section id="output">
+      <section id="caseReading" hidden aria-labelledby="readingTitle">
+        <div class="readingHeader">
+          <span class="readingLabel" data-t="caseReading"></span>
+          <h2 id="readingTitle"></h2>
+          <button id="readMore" aria-expanded="false" aria-controls="readingBody"></button>
+        </div>
+        <p id="readingSummary"></p>
+        <div id="readingBody" hidden></div>
+      </section>
       <div class="panel">
         <div id="viewport">
           <canvas id="mesh" aria-hidden="true" hidden></canvas>
@@ -109,6 +118,12 @@
           <div id="layers"></div>
           <div class="row" id="bookmarks"><button id="save" data-t="save"></button><div id="recall"></div></div>
         </section>
+        <div id="measurement" hidden>
+          <div><b id="distance"></b><span id="clearance"></span></div>
+          <button id="turn" hidden><canvas width="210" height="56" aria-hidden="true"></canvas><span></span></button>
+          <button id="peak" hidden></button>
+          <button id="paired" hidden></button>
+        </div>
         <div id="chapters" hidden></div>
         <div class="playback">
           <button id="prev" data-title="prev"><i data-i="prev"></i></button>

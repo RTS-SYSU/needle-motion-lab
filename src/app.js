@@ -1,11 +1,12 @@
 import {mount} from './chat.js'
 import {factsFor} from './model.js'
-import {roles, text, normalize, readCases, MAX_CASE, MAX_SCRIPT, sample, locate} from './format.js'
+import {roles, text, normalize, readCases, MAX_CASE, MAX_SCRIPT, sample, locate, axisDistance} from './format.js'
 import {icon} from './icons.js'
 import {translator} from './strings.js'
 import {example,templates} from './templates.js'
 import {View} from './view.js'
 import {navigation} from './navigation.js'
+import {caseGuide} from './reading.js'
 
 const $ = id => document.getElementById(id)
 const html = (tag, value, style) => {
@@ -22,15 +23,28 @@ const view = new View($('world'),$('overlay'), mode => {
   for (const key of ['home','focus','section','guideView']) $(key).setAttribute('aria-pressed',String((key==='guideView'?'guide':key)===mode))
   $('orbitHint').textContent = t(mode==='section' ? 'detailHint' :
     window.matchMedia('(pointer:coarse)').matches ? 'touchHint' : 'orbitHint')
-})
+},key=>t(key))
 let language = /^zh/i.test(navigator.language) ? 'zh' : 'en'
-let t = translator(language)
+const library=globalThis.motionLibrary
+let t = translator(language,library?.captions)
 const nav=navigation(view,key=>t(key))
 let files = {}, rows = [], epoch = 0, loading = false, job = null, slot = null
 let stopAt = null
 let result = null, source = 'demo', selected = -1, time = 0, anim = 0, lastTick = 0
 const format = n => String(Number(n.toFixed(6)))
 const seconds = n => format(n) + ' s'
+const reading=caseGuide({$,html,seconds,t:key=>t(key),compare:playRecord,inspect:stop=>{
+  pause()
+  if (stop.index!=null) eventDetail(stop.index)
+  else if (stop.peak) showPeak(stop.peak)
+  else {
+    seek(stop.time)
+    if (stop.sample) view.setMode('section')
+  }
+  const viewport=$('viewport')
+  if (viewport.getBoundingClientRect().bottom>window.innerHeight || viewport.getBoundingClientRect().top<0)
+    viewport.scrollIntoView({block:'nearest'})
+}})
 const label = (id, key) => $(id).querySelector('span').textContent=t(key)
 const demo = () => !roles.some(r => files[r])
 function hint(message, error = false) {
@@ -108,7 +122,8 @@ function refreshFiles(index = Number($('caseSelect').value) || 0) {
   presentSlots()
   const missing = needed().filter(r=>!files[r])
   if (!job && !loading) {
-    hint(demo() ? '' : missing.length ? t('required')+'  '+missing.map(t).join(' / ') : t('inputReady'))
+    const ready=source==='recorded' && result && needed().length===1 ? 'previewReady':'inputReady'
+    hint(demo() ? '' : missing.length ? t('required')+'  '+missing.map(t).join(' / ') : t(ready))
   }
   const none=files.data && $('caseSelect').selectedIndex<0
   if (none) hint(t('noMatch'))
@@ -139,7 +154,7 @@ async function readFiles(list, target) {
   loading = true
   refreshFiles()
   hint(t('loading'))
-  let error
+  let error,preview=false
   try {
     if (list.length > 4 || target && list.length!==1) throw Error(t('limit'))
     const updates = {}
@@ -161,7 +176,8 @@ async function readFiles(list, target) {
       rows = cases
       $('filter').value=''
       $('caseSelect').value = '0'
-      if (rows[0].playable && !files.kinematics) $('mode').value = 'recorded'
+      preview=list.length===1 && rows[0].playable
+      if (preview || (rows[0].playable && !files.kinematics)) $('mode').value = 'recorded'
       else if ($('mode').value==='recorded' && !rows[0].playable && !files.kinematics) $('mode').value = 'full'
     }
     if (updates.kinematics && $('mode').value==='recorded' && files.insertion && files.withdrawal) $('mode').value='full'
@@ -171,6 +187,7 @@ async function readFiles(list, target) {
       loading=false
       refreshFiles()
       if (error) hint(t('loadFail')+' · '+(error==='Invalid JSON.'?t('errorJson'):error),true)
+      else if (preview) previewRecording()
     }
   }
 }
@@ -212,6 +229,11 @@ function fail(message) {
   hint(t('failed')+' · '+problem(message),true)
   $('empty').querySelector('p').textContent = t('mismatch')
 }
+// Selecting a recording may display its own frames. Never start a guest
+// module just because the user picked a file or changed a row.
+function previewRecording() {
+  if ($('mode').value==='recorded' && rows[$('caseSelect').selectedIndex]?.playable) run()
+}
 function run() {
   if (job) {
     ++epoch
@@ -240,6 +262,7 @@ function run() {
       const doc=JSON.parse(raw)
       const list=Array.isArray(doc)?doc:doc.cases ?? [doc]
       display(normalize(list[index]))
+      hint(t('previewReady'))
     } catch(e) { fail(e.message) }
     return
   }
@@ -284,7 +307,7 @@ function pause() {
   icon('play',$('play').firstElementChild)
   title($('play'), t('play'))
 }
-function play() {
+function play(rate=null) {
   if (!result || result.end<=result.start) return
   if (anim) { pause(); return }
   if (time>=result.end) seek(result.start)
@@ -295,7 +318,8 @@ function play() {
     const dt = Math.min(.25,(now-lastTick)/1000)
     if (dt<1/45) {anim=requestAnimationFrame(tick);return}
     lastTick=now
-    seek(Math.min(stopAt ?? result.end,time+dt*parseFloat($('speed').value)))
+    const speed=rate ?? parseFloat($('speed').value)
+    seek(Math.min(stopAt ?? result.end,time+dt*speed))
     if (time>=(stopAt ?? result.end)) pause()
     else anim=requestAnimationFrame(tick)
   }
@@ -308,6 +332,19 @@ function seek(value) {
   const active = result.events[selected]
   const event = active?.time === time ? active : result.events.find(e=>e.time===time)
   view.update(f,event)
+  reading.mark(time,selected)
+  if (!$('measurement').hidden) {
+    const {guide,unit}=result.scene
+    const distance=axisDistance(guide,f).value
+    const show=x=>Number(x.toFixed(3))+' '+unit
+    $('distance').textContent=(f.axisPeak?t('atPeak'):t('distance'))+' '+(f.interpolated?'≈ ':'')+show(distance)+'  /  '+t('bound')+' '+show(guide.axisLimit)
+    $('clearance').textContent=f.gap==null?'':t('gap')+' '+show(f.gap)
+    $('clearance').classList.toggle('overlap',f.gap<0)
+    $('peak').setAttribute('aria-pressed',String(Boolean(f.axisPeak)))
+    if (f.turn) setTurn(f)
+    else if (event) setTurn(null)
+    if (turn) drawTurn(time)
+  }
   $('clock').textContent=seconds(time)+' / '+seconds(result.end)
   $('time').value=String(time)
   $('time').style.setProperty('--pos', (result.start===result.end ? 0 : 100*(time-result.start)/(result.end-result.start))+'%')
@@ -331,6 +368,7 @@ function step(n) {
 function resetOutput() {
   pause()
   result=null
+  reading.reset()
   chat.clear()
   source='empty'
   selected=-1
@@ -339,6 +377,9 @@ function resetOutput() {
   $('time').style.setProperty('--pos','0%')
   $('clock').textContent='—'
   $('report').hidden=true
+  $('measurement').hidden=true
+  setTurn(null)
+  $('peak').onclick=$('paired').onclick=null
   $('chapters').hidden=true
   $('chapters').replaceChildren()
   for (const id of ['source','name','phase','tip','gap','outcome','count','eventList','eventDetail','notes','markers']) $(id).replaceChildren()
@@ -371,7 +412,7 @@ function eventDetail(i, jump=true) {
   if (e.detail) detail.append(html('p',e.detail))
   const values=html('div',null,'values')
   if (e.requested || e.actual) {
-    for (const [key,value] of [['request',e.requested],['actual',e.actual]]) {
+    for (const [key,value] of [[e.axisCheck?'bound':'request',e.requested],[e.axisCheck?'measured':'actual',e.actual]]) {
       const v=html('div')
       v.append(html('small',t(key)),html('b',value || '—'))
       values.append(v)
@@ -379,21 +420,105 @@ function eventDetail(i, jump=true) {
     detail.append(values)
   }
   const actions=html('div',null,'actions')
-  const inspect=html('button',t('jump'))
+  const inspect=html('button',t(e.axisCheck?'atEvent':'jump'))
   inspect.prepend(icon('focus'))
-  inspect.onclick=()=>{pause();seek(e.time);view.setMode('focus')}
+  inspect.onclick=()=>{pause();seek(e.time);view.setMode(e.axisCheck?'section':'focus')}
   actions.append(inspect)
   if (e.time>result.start) {
     const lead=html('button',t('replayFrom'))
     lead.prepend(icon('play'))
-    lead.onclick=()=>{pause();seek(e.time-1.5);stopAt=e.time;play()}
+    lead.onclick=()=>{
+      pause()
+      if (e.axisCheck) {seek(e.time);view.setMode('section')}
+      seek(e.time-1.5)
+      stopAt=e.time
+      play()
+    }
     actions.append(lead)
   }
   detail.append(actions)
   chat.update()
 }
+function showPeak(frame) {
+  pause()
+  const match=result.events.findIndex(e=>e.axisCheck && e.time>=frame.turn?.[0] && e.time<=frame.turn?.[1])
+  if (match>=0 && match!==selected) eventDetail(match,false)
+  seek(frame.time)
+  view.setMode('section')
+}
+let turn=null
+function setTurn(frame) {
+  const button=$('turn')
+  button.hidden=!frame?.turn
+  button.onclick=null
+  turn=null
+  if (!frame?.turn) return
+  const [start,end]=frame.turn, {guide}=result.scene
+  const samples=result.frames.filter(f=>f.time>=start && f.time<=end)
+    .map(f=>({time:f.time,value:axisDistance(guide,f).value}))
+  // Use only actual display samples. The profile does not create events.
+  const top=samples.reduce((peak,p)=>Math.max(peak,p.value),guide.axisLimit)
+  turn={start,end,samples,top,limit:guide.axisLimit}
+  button.querySelector('span').textContent=frame.phase.split(' · ')[0]+' '+t('playTurn')
+  title(button,t('playTurn')+' · '+frame.phase+' · '+seconds(start)+' – '+seconds(end))
+  button.onclick=()=>{
+    pause()
+    seek(frame.time)
+    view.setMode('section')
+    seek(start)
+    stopAt=end
+    play(.5)
+  }
+}
+function drawTurn(at) {
+  const c=$('turn').querySelector('canvas'), g=c.getContext('2d')
+  const {start,end,samples,top,limit}=turn
+  const x=t=>6+(c.width-12)*(t-start)/(end-start), y=v=>c.height-6-(c.height-12)*v/top
+  g.clearRect(0,0,c.width,c.height)
+  g.fillStyle='#b15d10'
+  g.fillRect(0,y(limit)-1.5,c.width,3)
+  g.beginPath()
+  for (const p of samples) g.lineTo(x(p.time),y(p.value))
+  g.strokeStyle='#00796f'
+  g.lineWidth=3
+  g.stroke()
+  if (at>=start && at<=end) {
+    g.fillStyle='#16334b'
+    g.fillRect(x(at)-1.5,0,3,c.height)
+  }
+}
+function measurement(notes) {
+  const bar=$('measurement'), peak=result.frames.find(f=>f.axisPeak)
+  const record=source==='demo'?null:activeRecord()
+  const profile=library?.profiles?.[record?.key]
+  if (record?.kind==='history') notes.append(html('p',t('archiveNote')))
+  if (profile?.correction) notes.append(html('p',t('calibration')+' '+profile.correction+' µm'))
+  bar.hidden=!result.scene.guide?.axisLimit || (!peak && !result.events.some(e=>e.axisCheck))
+  if (bar.hidden) return
+  notes.append(html('p',t('axisNote')))
+  $('peak').hidden=!peak
+  if (peak) {
+    $('peak').textContent=peak.phase.split(' · ')[0]+' '+t('peak')
+    title($('peak'),$('peak').textContent+' · '+seconds(peak.time))
+    $('peak').onclick=()=>showPeak(peak)
+  }
+  const paired=source==='recorded' && profile?.compare && library.records.find(r=>r.key===profile.compare)
+  $('paired').hidden=!paired
+  if (paired) {
+    notes.append(html('p',t('differentTarget')))
+    $('paired').textContent=t('pairedRun')+' · '+paired.key
+    $('paired').onclick=()=>playRecord(paired)
+  }
+}
 function report() {
   const {events,start,end}=result
+  // Catalog evidence belongs to its original recording with the matching
+  // adapters. A recomputation or a user-supplied script gets its own result.
+  const original=source==='recorded' && originalSelection()
+  const record=original?activeRecord():null
+  const profile=library?.profiles?.[record?.key]
+  const peer=profile && (profile.compare||profile.calibrationPeer)
+  reading.render(result,language,record,profile,peer && library.records.find(r=>r.key===peer),source==='recorded')
   $('report').hidden=false
   $('chapters').replaceChildren()
   $('chapters').hidden=result.chapters.length<2
@@ -414,6 +539,7 @@ function report() {
   $('eventBody').classList.toggle('single',events.length===1)
   const notes=$('notes')
   notes.replaceChildren()
+  measurement(notes)
   if (!events.length) notes.append(html('p',t('noEvent')))
   for (const [key,value] of [['',result.note],['comparison',result.comparison],['evidence',result.evidence]]) {
     if (!value) continue
@@ -435,8 +561,18 @@ function report() {
     }
   }
 }
+function translateEvents(data) {
+  for (const e of data.events) {
+    const alt=e.translation
+    if (alt?.language!==language) continue
+    e.translation={language:language==='zh'?'en':'zh',title:e.title,detail:e.detail}
+    e.title=alt.title
+    e.detail=alt.detail
+  }
+}
 function display(data, initial) {
   pause()
+  translateEvents(data)
   result=data
   $('empty').hidden=true
   $('source').textContent=t(source==='demo'?'demoBadge':source==='recorded'?'replayBadge':'caseBadge')
@@ -449,7 +585,11 @@ function display(data, initial) {
   report()
   selected=initial ?? Math.max(0,data.events.findIndex(e=>e.level==='alert'))
   if (data.events.length) eventDetail(selected)
-  else seek(result.start)
+  else {
+    const peak=result.frames.find(f=>f.axisPeak)
+    if (source==='recorded' && peak && library?.profiles?.[activeRecord()?.key]?.compare) showPeak(peak)
+    else seek(result.start)
+  }
   chat.update()
   if (source!=='demo' && window.matchMedia('(max-width: 820px)').matches) $('output').scrollIntoView({block:'start'})
 }
@@ -493,7 +633,7 @@ function guide(heading) {
 }
 function translate() {
   document.documentElement.lang=language
-  t=translator(language)
+  t=translator(language,library?.captions)
   nav.translate()
   for (const el of document.querySelectorAll('[data-t]')) el.textContent=t(el.dataset.t)
   for (const el of document.querySelectorAll('[data-title]')) title(el,t(el.dataset.title))
@@ -502,6 +642,7 @@ function translate() {
   if (source==='demo') showDemo()
   else if (result) {
     pause()
+    translateEvents(result)
     $('source').textContent=t(source==='recorded'?'replayBadge':'caseBadge')
     report()
     eventDetail(selected,false)
@@ -513,13 +654,15 @@ for (const el of document.querySelectorAll('[data-i]')) icon(el.dataset.i,el)
 // A trusted distribution can include a data catalog next to the viewer.
 // Imported JSON is never a catalog or a script source. Replacing a selection
 // also replaces all script slots so it cannot reuse modules from another case.
-const library=globalThis.motionLibrary
 const inLibrary=()=>library?.documents.includes(files.data)
 const activeRecord=()=>library?.records.find(r=>library.documents[r.document]===files.data &&
   r.index===$('caseSelect').selectedIndex)
+const originalSelection=()=>inLibrary() && (files.data.readOnly ||
+  roles.slice(1).every(role=>files[role]?.raw===library.scripts[role]))
 const terms=r=>[r.key,r.title,r.file,r.executionId,...r.aliases,...r.events,...r.witnesses].join(' ').toLowerCase()
 function playRecord(record) {
   if (loading || job) return
+  $('filter').value=''
   const doc=library.documents[record.document]
   const list=readCases(doc.raw)
   if (!list[record.index]) throw Error('Invalid library index')
@@ -536,23 +679,58 @@ function playRecord(record) {
   refreshFiles(record.index)
   run()
 }
+// Group the index for reading only. A control, a refused request and an
+// archived observation answer different questions even on the same path.
+function category(r) {
+  const profile=library.profiles?.[r.key]
+  if (r.kind==='history') return 'pastRuns'
+  if (profile?.compare) return 'matched'
+  if (!r.events.length) return 'controls'
+  if (r.events.length===1 && r.events[0]==='evDenied') return 'refusals'
+  if (profile?.correction) return 'offsets'
+  return r.kind==='ordered'?'orderedRuns':'libraryCases'
+}
+function entry(r) {
+  const group=category(r), profile=library.profiles?.[r.key]
+  const labels={traction:'offsetAlert',touch:'eyeAlert',executionError:'pausedRun'}
+  let title=r.title
+  if (group==='refusals' && profile?.refused==='preflight') title=t('preGuard')+' · '+title.split(' · ').at(-1)
+  if (group==='refusals' && profile?.refused==='secondStage') {
+    const amount=title.match(/[0-9.]+ µm/)?.[0]
+    title=t('feedGuard')+(amount?' · '+t('shortfall')+' '+amount:'')
+  }
+  if (r.kind==='ordered') title=r.events.map(e=>labels[e]?t(labels[e]):e).join(' · ') || t('noEvent')
+  const detail=[r.kind==='history'?t('archived'):null,
+    profile?.correction?t('calibration')+' '+profile.correction+' µm':null,
+    title,...r.aliases,r.executionId.slice(0,12)].filter(Boolean).join(' · ')
+  return {key:r.key,detail,search:[terms(r),t(group),detail].join(' ').toLowerCase(),choose:()=>playRecord(r)}
+}
 function fillCatalog() {
   const body=$('recordings'), query=$('findCase').value.trim().toLowerCase()
   body.replaceChildren()
   function group(label, items, describe) {
-    let heading=false
+    let container=null
     items.forEach((item,i)=>{
       const {key,detail,search,choose}=describe(item,i)
       if (!search.includes(query)) return
-      if (!heading) body.append(html('h3',t(label)))
-      heading=true
+      if (!container) {
+        if (!query && ['offsets','pastRuns'].includes(label)) {
+          container=html('details')
+          container.append(html('summary',t(label)+' · '+items.length))
+          body.append(container)
+        } else {
+          body.append(html('h3',t(label)))
+          container=body
+        }
+      }
       const button=html('button')
+      if (label==='matched') button.className='pair'
       button.append(html('b',key),html('small',detail))
       button.onclick=()=>{
         $('catalog').close()
         try { choose() } catch (e) { fail(e.message) }
       }
-      body.append(button)
+      container.append(button)
     })
   }
   if (files.data && !inLibrary()) group('selectedFile',rows,(row,i)=>({
@@ -563,10 +741,13 @@ function fillCatalog() {
       if (!$('run').disabled) run()
     }
   }))
-  if (library) group('libraryCases',library.records,r=>({
-    key:r.key,detail:[r.kind==='history'?t('archived'):null,r.title,...r.aliases,r.executionId.slice(0,12)].filter(Boolean).join(' · '),
-    search:terms(r),choose:()=>playRecord(r)
-  }))
+  if (library) {
+    for (const name of ['matched','orderedRuns','refusals','offsets','controls','libraryCases','pastRuns']) {
+      const items=library.records.filter(r=>category(r)===name)
+      if (name==='matched') items.sort((a,b)=>b.events.length-a.events.length)
+      group(name,items,entry)
+    }
+  }
   group('sampleCase',[example],()=>({key:t('demoTitle'),detail:t('demoBadge'),
     search:t('demoTitle').toLowerCase(),choose:discard}))
   if (!body.childElementCount) body.append(html('p',t('noMatch')))
@@ -609,9 +790,12 @@ window.addEventListener('hashchange',bookmark)
 $('lang').onclick=()=>{language=language==='zh'?'en':'zh';translate()}
 $('choose').onclick=()=>openPicker(null)
 $('filter').oninput=()=>{
+  const before=$('caseSelect').selectedIndex
   filterCases()
+  if ($('caseSelect').selectedIndex===before) return
   resetOutput()
   refreshFiles()
+  previewRecording()
 }
 $('try').onclick=()=>{
   if (!demo()) return
@@ -627,11 +811,14 @@ $('picker').onchange=e=>{
 $('clear').onclick=discard
 $('example').onclick=()=>{showDemo();refreshFiles()}
 $('run').onclick=run
-$('mode').onchange=$('caseSelect').onchange=()=>{
+$('mode').onchange=$('caseSelect').onchange=event=>{
   if (!demo()) resetOutput()
   refreshFiles()
+  if (event.target===$('caseSelect') && $('mode').value==='recorded' &&
+      originalSelection() && activeRecord()) run()
+  else if (event.target===$('caseSelect')) previewRecording()
 }
-$('play').onclick=play
+$('play').onclick=()=>play()
 $('prev').onclick=()=>step(-1)
 $('next').onclick=()=>step(1)
 $('time').oninput=e=>{pause();seek(Number(e.target.value))}
@@ -712,7 +899,7 @@ const chat=mount({
     }
     if(!info.more.length) info.more=null
     if(e) {
-      const values=[e.requested && t('request')+'  '+e.requested,e.actual && t('actual')+'  '+e.actual].filter(Boolean)
+      const values=[e.requested && t(e.axisCheck?'bound':'request')+'  '+e.requested,e.actual && t(e.axisCheck?'measured':'actual')+'  '+e.actual].filter(Boolean)
       // Only quote a measured gap at an exact frame. Never interpolate a reading for chat.
       const exact=result.frames.find(f=>f.time===e.time)
       if(Number.isFinite(exact?.gap)) values.unshift((result.scene.gapLabel || t('gap'))+'  '+format(exact.gap)+' '+result.scene.unit)

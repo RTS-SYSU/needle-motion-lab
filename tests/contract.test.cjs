@@ -131,6 +131,12 @@ test('model context contains only fixed observations, including a terminal state
   assert.match(data.messages[0].content,/间隙为负/)
   assert.doesNotMatch(JSON.stringify(data),/never-share-this|6\.78345|17|30/)
   assert.deepEqual(factsFor(r,0,true),['示意标记，不能用于判断真实故障'])
+  r.events[0].code='evContact'
+  r.events[0].axisCheck=true
+  const projected=factsFor(r,0).join(' ')
+  assert.match(projected,/支点到针轴的距离超限/)
+  assert.doesNotMatch(projected,/几何接触告警|never-share-this|\d/)
+  delete r.events[0].axisCheck
   r.events[0].code='evDenied'
   r.events[0].title='预检拒绝，零动作'
   r.events[0].time=r.end=r.start

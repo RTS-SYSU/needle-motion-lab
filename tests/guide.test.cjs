@@ -1,11 +1,74 @@
 const test = require('node:test')
 const assert = require('node:assert/strict')
 const {evaluate} = require('./worker.cjs')
-const {normalize, sample} = require('../src/format.js')
+const {normalize, sample, axisDistance} = require('../src/format.js')
 const {example, templates} = require('../src/templates.js')
+const {stopsFor,historyReading,fileReading} = require('../src/reading.js')
+const {factsFor} = require('../src/model.js')
 
 const scripts = Object.fromEntries(['kinematics', 'insertion', 'withdrawal']
   .map(role => [role, templates[role + '.js']]))
+
+test('the case guide can seek to samples without changing findings or model facts',()=>{
+  const raw=structuredClone(example)
+  const first=raw.frames[0].time
+  const text={title:'local-only',summary:'private detail',why:'x'.repeat(1500)}
+  raw.events[1].time=raw.events[0].time
+  raw.reading={zh:text,en:text,sample:first,href:'unused'}
+  raw.events[0].translation={language:'zh',title:'translated',detail:'local-only'}
+  const result=normalize(raw), stops=stopsFor(result,k=>k)
+  assert.equal(result.reading.zh.why.length,1200)
+  assert.equal(result.reading.href,undefined)
+  assert.equal(result.events[0].translation.title,'translated')
+  assert.equal(stops.find(x=>x.sample).time,first)
+  assert.deepEqual(stops.filter(x=>x.index!=null).map(x=>x.index),[0,1])
+  assert.equal(result.events.length,2)
+  assert.doesNotMatch(JSON.stringify(factsFor(result,0)),/private detail|local-only|translated/)
+  raw.reading.sample=raw.frames.at(-1).time+1
+  assert.throws(()=>normalize(raw),/inspection sample/)
+  delete raw.reading
+  assert.equal(normalize(raw).reading,null)
+})
+
+test('an archived touch retains the historical interpretation',()=>{
+  const reading=historyReading({events:[{code:'touch',title:'Old event'}]},k=>k)
+  assert.equal(reading.summary,'historicalOverlap')
+})
+
+test('unannotated files quote the selected alert without guessing a contact object',()=>{
+  const row=normalize({...example,events:[
+    {time:0,title:'First observation'},
+    {time:1,level:'alert',title:'Flag',code:'touch',requested:'left',actual:'right'}
+  ]})
+  const page=fileReading(row,key=>key,time=>time+' s')
+  assert.equal(page.title,'1 s · Flag')
+  assert.equal(page.summary,'request left · actual right')
+  assert.doesNotMatch(JSON.stringify(page),/eye|tube|hub/i)
+  assert.equal(fileReading({events:[]},key=>key,String).summary,'fileOnly')
+})
+
+test('axis measurements use the perpendicular, including a projection ahead of the tip',()=>{
+  const raw=structuredClone(example)
+  raw.scene.guide.start=[2,3,4]
+  raw.scene.guide.axisLimit=2
+  Object.assign(raw.frames[0],{tip:[0,1,4],axis:[5,0,0],axisPeak:true})
+  raw.events[0].axisCheck=true
+  const {scene,frames,events}=normalize(raw)
+  assert.deepEqual(axisDistance(scene.guide,frames[0]),{foot:[2,1,4],ahead:2,value:2})
+  assert.equal(frames[0].axisPeak,true)
+  assert.equal(events[0].axisCheck,true)
+  assert.equal(sample(frames,(frames[0].time+frames[1].time)/2).axisPeak,undefined)
+  assert.equal(normalize(example).events[0].axisCheck,false)
+  const onAxis={tip:[8,3,4],axis:[1,0,0]}
+  assert.deepEqual(axisDistance(scene.guide,onAxis),{foot:[2,3,4],ahead:-6,value:0})
+  raw.frames[0].turn=[0,raw.frames[1].time]
+  assert.deepEqual(normalize(raw).frames[0].turn,raw.frames[0].turn)
+  raw.frames[0].turn=[0,raw.frames.at(-1).time+1]
+  assert.throws(()=>normalize(raw),/turn window/)
+  delete raw.frames[0].turn
+  raw.scene.guide.axisLimit=-1
+  assert.throws(()=>normalize(raw),/axis distance limit/)
+})
 
 test('the demo port is on the front sclera and the hub ends at the entry pivot',async()=>{
   const {Vector3}=await import('three')

@@ -21,6 +21,7 @@
 !/src/
 /src/*
 !/src/app.js
+!/src/reading.js
 !/src/package.json
 !/src/chat.js
 !/src/model.js

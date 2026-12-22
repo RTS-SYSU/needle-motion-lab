@@ -62,7 +62,7 @@ function* execute() {
     if (output.halt) break
   }
   return {scene:model.scene, frames, events, chapters, status:previous.status,
-    note:previous.note, evidence:previous.evidence, comparison:previous.comparison}
+    note:previous.note, evidence:previous.evidence, comparison:previous.comparison, reading:previous.reading}
 }
 
 // Resume only after each hook settles. Projection, validation and serialization
